@@ -1,0 +1,83 @@
+# Tricklenet Planetary Press 🌍📰📻
+
+`com.tricklenet.press` — a low-network, text-first "radio" for news, blogs, and podcasts, by **Gorky Abrol (Immortal Beggar)**.
+
+Sister app to [Tricklenet Planetary Radio](https://github.com/ImmortalBeggar/tricklenet-planetary-radio), [Tricklenet Planetary TV](https://github.com/ImmortalBeggar/tricklenet-world-tv), and [TARDIS 4.0.6](https://github.com/ImmortalBeggar/tardis).
+
+**v1.4.0 — World languages, Podcasts page, TARDIS-style paging, Stop and seeking:**
+
+- **World languages** — 52-language registry with a **selectable shortlist** (Settings → Languages). The shortlist drives the language chips on Stations and Podcasts; switching on a newly added language also switches on its bundled world feeds from the catalog. TTS picks the story's language automatically and falls back to the device language (logged on Doctor) when the speech engine lacks voice data.
+- **80 bundled feeds across 39 languages** — the original 44 (English, Hindi, Bangla, Punjabi incl. 6 podcasts) plus 36 verified BBC/world-language stations shipped disabled and enabled only when their language joins your shortlist.
+- **Separate Podcasts page** — own bottom-nav tab with search (episodes, shows, hosts), language chips, show filter, **Play latest**, and episodes queued alongside news.
+- **TARDIS-style lists** — Stations, Podcasts and Saved show 30 items at a time with "Showing X of Y" and **Show N more** instead of dumping everything.
+- **Stop in the mini player** — plus a draggable mini progress bar.
+- **Audio-player seeking for long reads** — drag the scrubber in Now Playing, Reader or the mini player to any sentence, or step **Back / Forward** by sentences (1 sentence for short pieces, 3 for long ones); podcasts step 10 seconds. Pausing and seeking moves the position without starting playback.
+- **Playback hardening** — audio-focus noisy receiver (headphones unplugged pauses), wake lock while reading, Media3 network wake mode, foreground-service start guard, and `<queries>` for TTS engines on Android 11+.
+- **Doctor upgrades** — notification-permission state, per-feed **Probe** buttons (and show-all 80 feeds), persistent logs restored after restart (`press_log.txt`), and diagnostics now include languages, podcast position and log file.
+
+**v1.3.0 — Doctor tab:** a dedicated **Doctor / Debug** tab (between Library and Settings) with live diagnostics (app/build, device, network, data mode, thumbnail mode, feed/article counts, TTS engines, playback state), **Run diagnostics** (real feed fetch probe with timing and size), **Test voice** (speaks a sample without touching the playback queue), feed health with "recently resolved" tracking, a filterable recent-log viewer (All / Errors), **Copy report**, **Share report** and **Clear logs**. Logs cover app launch, seeding, sync, per-feed errors/recovery, thumbnails, reader extraction, TTS/voice selection, playback, cache clearing and settings changes. Also includes v1.2.1's pressed feedback, forced manual sync that works after cache clear, broader feed image extraction, and v1.2.0's offline story thumbnails (320 px WebP/JPEG, 30 MB LRU cache, protected saved stories, Off / Wi-Fi only / Always setting).
+
+**v1.1.0 — TARDIS Planetary Press alignment:** 4-language catalog (EN/HI/BN/PA), smart search + random dispatch, rule-aware reader-mode full-article extraction with byte-savings telemetry, language-aware TTS voices with start watchdog, per-feed circuit breaker with fast-fail backoff, charset/bounded HTTP responses, and `.txt`/`.epub` exports for saved stories.
+
+## What it is
+
+Planetary Press is a lean-back text streamer: pick a station (a feed or a topic), press **Tune in**, and the app reads the latest stories aloud with your phone's built-in text-to-speech engine. Podcast feeds play in the same queue. It is designed for slow/unstable 2G-style links: small syncs, cached text, and no images in Nano mode.
+
+## Features
+
+- **Text radio playback** — reads RSS/Atom articles aloud with Android system TTS (offline when a voice pack is installed), with sentence-by-sentence progress, auto-advance, and audio-player controls: draggable scrubber, Back/Forward by sentence (1–3 sentences), rewind on Previous when more than 3 s in.
+- **Podcasts in the same queue** — audio enclosures play via Media3 ExoPlayer with pause/next/previous/stop controls, 10-second rewind/forward stepping, and a draggable seek bar; plus a dedicated Podcasts browse/search page with show filters and Play latest.
+- **World languages** — 52-language registry, selectable shortlist in Settings, language chips on Stations/Podcasts, and automatic TTS voice/locale per story language with safe fallback.
+- **Low-network first** — conditional HTTP fetches (`ETag` / `If-Modified-Since` → 304), small timeouts, per-feed backoff, stale-while-revalidate (cached stories show instantly), Nano data mode (small sync).
+- **Offline story thumbnails** — optional small (max 320 px) cached images per story and in the reader masthead; Off / Wi-Fi only (default) / Always, 30 MB LRU cache, saved stories always protected.
+- **Doctor / Debug tab** — diagnostics, feed/network/TTS/cache info, feed probe, voice test, feed health with recently-resolved tracking, error-filterable recent logs, copy/share report, clear logs.
+- **Offline reading** — fetched article text is stored locally; cached stories can be listened to/read with no signal.
+- **Guaranteed starter catalog** — bundled `feeds_preload.json` with 80 feeds across 39 languages (original 44 English/Hindi/Bangla/Punjabi incl. podcasts, plus 36 verified world-language stations that ship off and auto-enable with your language shortlist), with "Restore built-in catalog".
+- **Language-aware reading** — picks an installed TTS voice for the story's language with a 4.5 s start watchdog, a missing-voice fallback to the device language, tag/headline search and random dispatch in Stations.
+- **Stop anywhere** — Stop in the mini player and Now Playing desk fully ends playback and removes the notification.
+- **TARDIS-style paging** — every long list (Stations, Podcasts, Saved) reveals 30 items at a time with a "Show N more" footer.
+- **Reader mode** — on-demand full-article extraction (article/main/selector rules, boilerplate stripping, bytes saved and read-time telemetry), cached for offline listening.
+- **Offline exports** — share saved stories as `.txt` or `.epub`.
+- **Your own feeds** — add a feed URL, import/export OPML, share a link from your browser to Planetary Press.
+- **Feed health** — last sync, last error, enable/disable, refresh per feed, remove.
+- **Saved stories** — bookmark items for later (kept when clearing cache).
+- **Looks good** — Dark / AMOLED / Light themes, editorial type, Now Playing desk with transcript.
+
+## Data modes
+
+- **Nano (2G)**: smallest sync (12 stories per feed, single attempt), best for 2G/unstable links.
+- **Lean** (default): 20 stories per feed, 2 attempts, moderate parallelism.
+- **Wi-Fi rich**: 40 stories per feed, 2 attempts, fuller sync.
+- Images are controlled separately by **Settings → Story thumbnails** (Off / Wi-Fi only / Always); the default is Wi-Fi only.
+
+## Build
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
+```
+
+Release signing reads `keystore.properties` (gitignored). Example:
+
+```properties
+storeFile=keystore/press-release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+On-device (AntiGem/Termux): `adev './gradlew :app:assembleRelease --console=plain'`.
+
+## Privacy
+
+No accounts, no analytics, no telemetry. Feed requests go directly to the feed/podcast hosts you choose. Text-to-speech uses the Android TTS engine on your device.
+
+## Credits
+
+- **Android app:** Gorky Abrol (Immortal Beggar)
+- **Inspiration:** Tricklenet Planetary Radio / TERA-style lean-back listening
+- **Libraries:** AndroidX/Jetpack Compose, Media3, OkHttp
+
+## License
+
+MIT License. See [LICENSE](LICENSE).

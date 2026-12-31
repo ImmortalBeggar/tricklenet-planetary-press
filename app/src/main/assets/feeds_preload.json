@@ -1,0 +1,1114 @@
+[
+  {
+    "name": "BBC World",
+    "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world",
+      "news",
+      "breaking"
+    ]
+  },
+  {
+    "name": "BBC Top Stories",
+    "url": "https://feeds.bbci.co.uk/news/rss.xml",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world"
+    ]
+  },
+  {
+    "name": "Al Jazeera",
+    "url": "https://www.aljazeera.com/xml/rss/all.xml",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world",
+      "news",
+      "middle-east"
+    ]
+  },
+  {
+    "name": "NPR News",
+    "url": "https://feeds.npr.org/1001/rss.xml",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world",
+      "news",
+      "us"
+    ]
+  },
+  {
+    "name": "DW World",
+    "url": "https://rss.dw.com/rdf/rss-en-all",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world"
+    ]
+  },
+  {
+    "name": "France 24",
+    "url": "https://www.france24.com/en/rss",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world"
+    ]
+  },
+  {
+    "name": "The Conversation",
+    "url": "https://theconversation.com/global/articles.atom",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "world"
+    ]
+  },
+  {
+    "name": "BBC Technology",
+    "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech"
+    ]
+  },
+  {
+    "name": "TechCrunch",
+    "url": "https://techcrunch.com/feed/",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech"
+    ]
+  },
+  {
+    "name": "Ars Technica",
+    "url": "https://feeds.arstechnica.com/arstechnica/index",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech"
+    ]
+  },
+  {
+    "name": "The Verge",
+    "url": "https://www.theverge.com/rss/index.xml",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech"
+    ]
+  },
+  {
+    "name": "Hacker News",
+    "url": "https://hnrss.org/frontpage",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech",
+      "science",
+      "programming"
+    ]
+  },
+  {
+    "name": "MIT Tech Review",
+    "url": "https://www.technologyreview.com/feed/",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech"
+    ]
+  },
+  {
+    "name": "Wired",
+    "url": "https://www.wired.com/feed/rss",
+    "group": "Tech",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "tech"
+    ]
+  },
+  {
+    "name": "BBC Science",
+    "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+    "group": "Science",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "science"
+    ]
+  },
+  {
+    "name": "ScienceDaily Top",
+    "url": "https://www.sciencedaily.com/rss/top/science.xml",
+    "group": "Science",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "science"
+    ]
+  },
+  {
+    "name": "NASA Breaking",
+    "url": "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+    "group": "Science",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "science"
+    ]
+  },
+  {
+    "name": "Nature",
+    "url": "https://www.nature.com/nature.rss",
+    "group": "Science",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "science"
+    ]
+  },
+  {
+    "name": "BBC Business",
+    "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "group": "Business",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "business"
+    ]
+  },
+  {
+    "name": "The Hindu National",
+    "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+    "group": "India",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "india",
+      "news",
+      "national"
+    ]
+  },
+  {
+    "name": "Indian Express",
+    "url": "https://indianexpress.com/section/india/feed/",
+    "group": "India",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "india",
+      "news",
+      "national"
+    ]
+  },
+  {
+    "name": "NDTV India",
+    "url": "https://feeds.feedburner.com/ndtvnews-india-news",
+    "group": "India",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "india"
+    ]
+  },
+  {
+    "name": "Times of India",
+    "url": "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+    "group": "India",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "india"
+    ]
+  },
+  {
+    "name": "Scroll.in",
+    "url": "https://scroll.in/feed",
+    "group": "India",
+    "lang": "en",
+    "kind": "article",
+    "fallbacks": [],
+    "tags": [
+      "india"
+    ]
+  },
+  {
+    "name": "NPR Up First",
+    "url": "https://feeds.npr.org/510318/podcast.xml",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast"
+    ]
+  },
+  {
+    "name": "Planet Money",
+    "url": "https://feeds.npr.org/510289/podcast.xml",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast"
+    ]
+  },
+  {
+    "name": "TED Radio Hour",
+    "url": "https://feeds.npr.org/510298/podcast.xml",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast"
+    ]
+  },
+  {
+    "name": "BBC Global News Podcast",
+    "url": "https://podcasts.files.bbci.co.uk/p02nq0gn.rss",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast"
+    ]
+  },
+  {
+    "name": "The Vergecast",
+    "url": "https://feeds.megaphone.fm/vergecast",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast"
+    ]
+  },
+  {
+    "name": "NPR Short Wave",
+    "url": "https://feeds.npr.org/510351/podcast.xml",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast"
+    ]
+  },
+  {
+    "name": "Deutsche Welle Top",
+    "url": "https://rss.dw.com/rdf/rss-en-top",
+    "group": "World",
+    "lang": "en",
+    "kind": "article",
+    "tags": [
+      "news",
+      "world",
+      "europe"
+    ],
+    "tardisId": "f-en-dw"
+  },
+  {
+    "name": "BBC Hindi",
+    "url": "https://feeds.bbci.co.uk/hindi/rss.xml",
+    "group": "Hindi",
+    "lang": "hi",
+    "kind": "article",
+    "tags": [
+      "news",
+      "world",
+      "india"
+    ],
+    "tardisId": "f-hi-bbc"
+  },
+  {
+    "name": "Amar Ujala Top News",
+    "url": "https://www.amarujala.com/rss/breaking-news.xml",
+    "group": "Hindi",
+    "lang": "hi",
+    "kind": "article",
+    "tags": [
+      "news",
+      "india",
+      "national"
+    ],
+    "tardisId": "f-hi-amar"
+  },
+  {
+    "name": "Dainik Jagran National",
+    "url": "https://rss.jagran.com/rss/news/national.xml",
+    "group": "Hindi",
+    "lang": "hi",
+    "kind": "article",
+    "tags": [
+      "news",
+      "india",
+      "national"
+    ],
+    "tardisId": "f-hi-jagran"
+  },
+  {
+    "name": "Aaj Tak Top Stories",
+    "url": "https://www.aajtak.in/rssfeeds/?id=home",
+    "group": "Hindi",
+    "lang": "hi",
+    "kind": "article",
+    "tags": [
+      "news",
+      "india",
+      "breaking"
+    ],
+    "tardisId": "f-hi-aajtak"
+  },
+  {
+    "name": "NDTV Khabar India",
+    "url": "https://feeds.feedburner.com/ndtvkhabar-latest",
+    "group": "Hindi",
+    "lang": "hi",
+    "kind": "article",
+    "tags": [
+      "news",
+      "india",
+      "national"
+    ],
+    "tardisId": "f-hi-ndtv"
+  },
+  {
+    "name": "BBC Bangla",
+    "url": "https://feeds.bbci.co.uk/bengali/rss.xml",
+    "group": "Bangla",
+    "lang": "bn",
+    "kind": "article",
+    "tags": [
+      "news",
+      "world",
+      "bangladesh",
+      "india"
+    ],
+    "tardisId": "f-bn-bbc"
+  },
+  {
+    "name": "Anandabazar Patrika",
+    "url": "https://www.anandabazar.com/rss/home.xml",
+    "group": "Bangla",
+    "lang": "bn",
+    "kind": "article",
+    "tags": [
+      "news",
+      "bengal",
+      "india",
+      "culture"
+    ],
+    "tardisId": "f-bn-abp"
+  },
+  {
+    "name": "Prothom Alo",
+    "url": "https://www.prothomalo.com/feed/",
+    "group": "Bangla",
+    "lang": "bn",
+    "kind": "article",
+    "tags": [
+      "news",
+      "bangladesh",
+      "world"
+    ],
+    "tardisId": "f-bn-prothom"
+  },
+  {
+    "name": "Ei Samay Bangla",
+    "url": "https://eisamay.com/rssfeedsdefault.cms",
+    "group": "Bangla",
+    "lang": "bn",
+    "kind": "article",
+    "tags": [
+      "news",
+      "bengal",
+      "india"
+    ],
+    "tardisId": "f-bn-eisamay"
+  },
+  {
+    "name": "BBC Punjabi",
+    "url": "https://feeds.bbci.co.uk/punjabi/rss.xml",
+    "group": "Punjabi",
+    "lang": "pa",
+    "kind": "article",
+    "tags": [
+      "news",
+      "punjab",
+      "world",
+      "india"
+    ],
+    "tardisId": "f-pa-bbc"
+  },
+  {
+    "name": "Punjabi Tribune",
+    "url": "https://www.punjabitribuneonline.com/rss/feed/punjab.xml",
+    "group": "Punjabi",
+    "lang": "pa",
+    "kind": "article",
+    "tags": [
+      "news",
+      "punjab",
+      "india",
+      "regional"
+    ],
+    "tardisId": "f-pa-tribune"
+  },
+  {
+    "name": "Jag Bani Punjab",
+    "url": "https://jagbani.punjabkesari.in/rss/punjab.xml",
+    "group": "Punjabi",
+    "lang": "pa",
+    "kind": "article",
+    "tags": [
+      "news",
+      "punjab",
+      "india",
+      "breaking"
+    ],
+    "tardisId": "f-pa-jagbani"
+  },
+  {
+    "name": "Ajit Jalandhar",
+    "url": "https://www.ajitjalandhar.com/rss/punjab.xml",
+    "group": "Punjabi",
+    "lang": "pa",
+    "kind": "article",
+    "tags": [
+      "news",
+      "punjab",
+      "culture",
+      "regional"
+    ],
+    "tardisId": "f-pa-ajit"
+  },
+  {
+    "name": "BBC Mundo",
+    "url": "https://feeds.bbci.co.uk/mundo/rss.xml",
+    "group": "World",
+    "lang": "es",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "spanish",
+      "world",
+      "news",
+      "latin-america"
+    ],
+    "tardisId": "f-bbc-mundo"
+  },
+  {
+    "name": "BBC Afrique",
+    "url": "https://feeds.bbci.co.uk/afrique/rss.xml",
+    "group": "World",
+    "lang": "fr",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "french",
+      "world",
+      "news",
+      "africa"
+    ],
+    "tardisId": "f-bbc-afrique"
+  },
+  {
+    "name": "France 24 Français",
+    "url": "https://www.france24.com/fr/rss",
+    "group": "World",
+    "lang": "fr",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "french",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-france24-fr"
+  },
+  {
+    "name": "Tagesschau",
+    "url": "https://www.tagesschau.de/xml/rss2/",
+    "group": "World",
+    "lang": "de",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "german",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-tagesschau"
+  },
+  {
+    "name": "BBC Brasil",
+    "url": "https://feeds.bbci.co.uk/portuguese/rss.xml",
+    "group": "World",
+    "lang": "pt",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "portuguese",
+      "world",
+      "news",
+      "brazil"
+    ],
+    "tardisId": "f-bbc-brasil"
+  },
+  {
+    "name": "ANSA Top News",
+    "url": "https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml",
+    "group": "World",
+    "lang": "it",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "italian",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-ansa"
+  },
+  {
+    "name": "BBC Russian",
+    "url": "https://feeds.bbci.co.uk/russian/rss.xml",
+    "group": "World",
+    "lang": "ru",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "russian",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-bbc-russian"
+  },
+  {
+    "name": "BBC Ukrainian",
+    "url": "https://feeds.bbci.co.uk/ukrainian/rss.xml",
+    "group": "World",
+    "lang": "uk",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "ukrainian",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-bbc-ukrainian"
+  },
+  {
+    "name": "BBC Arabic",
+    "url": "https://feeds.bbci.co.uk/arabic/rss.xml",
+    "group": "World",
+    "lang": "ar",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "arabic",
+      "world",
+      "news",
+      "middle-east"
+    ],
+    "tardisId": "f-bbc-arabic"
+  },
+  {
+    "name": "BBC Persian",
+    "url": "https://feeds.bbci.co.uk/persian/rss.xml",
+    "group": "World",
+    "lang": "fa",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "persian",
+      "world",
+      "news",
+      "middle-east"
+    ],
+    "tardisId": "f-bbc-persian"
+  },
+  {
+    "name": "BBC 中文",
+    "url": "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
+    "group": "World",
+    "lang": "zh",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "chinese",
+      "world",
+      "news",
+      "china"
+    ],
+    "tardisId": "f-bbc-chinese"
+  },
+  {
+    "name": "NHK News",
+    "url": "https://www3.nhk.or.jp/rss/news/cat0.xml",
+    "group": "World",
+    "lang": "ja",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "japanese",
+      "world",
+      "news",
+      "japan"
+    ],
+    "tardisId": "f-nhk-news"
+  },
+  {
+    "name": "Yonhap News",
+    "url": "https://www.yna.co.kr/rss/news.xml",
+    "group": "World",
+    "lang": "ko",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "korean",
+      "world",
+      "news",
+      "korea"
+    ],
+    "tardisId": "f-yonhap"
+  },
+  {
+    "name": "BBC Indonesia",
+    "url": "https://feeds.bbci.co.uk/indonesia/rss.xml",
+    "group": "World",
+    "lang": "id",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "indonesian",
+      "world",
+      "news",
+      "asia"
+    ],
+    "tardisId": "f-bbc-indonesia"
+  },
+  {
+    "name": "BBC Türkçe",
+    "url": "https://feeds.bbci.co.uk/turkce/rss.xml",
+    "group": "World",
+    "lang": "tr",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "turkish",
+      "world",
+      "news",
+      "turkey"
+    ],
+    "tardisId": "f-bbc-turkce"
+  },
+  {
+    "name": "BBC Urdu",
+    "url": "https://feeds.bbci.co.uk/urdu/rss.xml",
+    "group": "World",
+    "lang": "ur",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "urdu",
+      "world",
+      "news",
+      "pakistan"
+    ],
+    "tardisId": "f-bbc-urdu"
+  },
+  {
+    "name": "BBC Tamil",
+    "url": "https://feeds.bbci.co.uk/tamil/rss.xml",
+    "group": "World",
+    "lang": "ta",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "tamil",
+      "world",
+      "news",
+      "india"
+    ],
+    "tardisId": "f-bbc-tamil"
+  },
+  {
+    "name": "BBC Telugu",
+    "url": "https://feeds.bbci.co.uk/telugu/rss.xml",
+    "group": "World",
+    "lang": "te",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "telugu",
+      "world",
+      "news",
+      "india"
+    ],
+    "tardisId": "f-bbc-telugu"
+  },
+  {
+    "name": "BBC Marathi",
+    "url": "https://feeds.bbci.co.uk/marathi/rss.xml",
+    "group": "World",
+    "lang": "mr",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "marathi",
+      "world",
+      "news",
+      "india"
+    ],
+    "tardisId": "f-bbc-marathi"
+  },
+  {
+    "name": "BBC Gujarati",
+    "url": "https://feeds.bbci.co.uk/gujarati/rss.xml",
+    "group": "World",
+    "lang": "gu",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "gujarati",
+      "world",
+      "news",
+      "india"
+    ],
+    "tardisId": "f-bbc-gujarati"
+  },
+  {
+    "name": "BBC Vietnamese",
+    "url": "https://feeds.bbci.co.uk/vietnamese/rss.xml",
+    "group": "World",
+    "lang": "vi",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "vietnamese",
+      "world",
+      "news",
+      "asia"
+    ],
+    "tardisId": "f-bbc-vietnamese"
+  },
+  {
+    "name": "NOS Nieuws",
+    "url": "https://feeds.nos.nl/nosnieuwsalgemeen",
+    "group": "World",
+    "lang": "nl",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "dutch",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-nos-nieuws"
+  },
+  {
+    "name": "BBC Swahili",
+    "url": "https://feeds.bbci.co.uk/swahili/rss.xml",
+    "group": "World",
+    "lang": "sw",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "swahili",
+      "world",
+      "news",
+      "africa"
+    ],
+    "tardisId": "f-bbc-swahili"
+  },
+  {
+    "name": "BBC Hausa",
+    "url": "https://feeds.bbci.co.uk/hausa/rss.xml",
+    "group": "World",
+    "lang": "ha",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "hausa",
+      "world",
+      "news",
+      "africa"
+    ],
+    "tardisId": "f-bbc-hausa"
+  },
+  {
+    "name": "BBC Sinhala",
+    "url": "https://feeds.bbci.co.uk/sinhala/rss.xml",
+    "group": "World",
+    "lang": "si",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "sinhala",
+      "world",
+      "news",
+      "sri-lanka"
+    ],
+    "tardisId": "f-bbc-sinhala"
+  },
+  {
+    "name": "BBC Burmese",
+    "url": "https://feeds.bbci.co.uk/burmese/rss.xml",
+    "group": "World",
+    "lang": "my",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "burmese",
+      "world",
+      "news",
+      "asia"
+    ],
+    "tardisId": "f-bbc-burmese"
+  },
+  {
+    "name": "BBC Nepali",
+    "url": "https://feeds.bbci.co.uk/nepali/rss.xml",
+    "group": "World",
+    "lang": "ne",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "nepali",
+      "world",
+      "news",
+      "nepal"
+    ],
+    "tardisId": "f-bbc-nepali"
+  },
+  {
+    "name": "BBC Somali",
+    "url": "https://feeds.bbci.co.uk/somali/rss.xml",
+    "group": "World",
+    "lang": "so",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "somali",
+      "world",
+      "news",
+      "africa"
+    ],
+    "tardisId": "f-bbc-somali"
+  },
+  {
+    "name": "BBC Kyrgyz",
+    "url": "https://feeds.bbci.co.uk/kyrgyz/rss.xml",
+    "group": "World",
+    "lang": "ky",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "kyrgyz",
+      "world",
+      "news",
+      "central-asia"
+    ],
+    "tardisId": "f-bbc-kyrgyz"
+  },
+  {
+    "name": "BBC Uzbek",
+    "url": "https://feeds.bbci.co.uk/uzbek/rss.xml",
+    "group": "World",
+    "lang": "uz",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "uzbek",
+      "world",
+      "news",
+      "central-asia"
+    ],
+    "tardisId": "f-bbc-uzbek"
+  },
+  {
+    "name": "BBC Azeri",
+    "url": "https://feeds.bbci.co.uk/azeri/rss.xml",
+    "group": "World",
+    "lang": "az",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "azerbaijani",
+      "world",
+      "news",
+      "caucasus"
+    ],
+    "tardisId": "f-bbc-azeri"
+  },
+  {
+    "name": "BBC Amharic",
+    "url": "https://feeds.bbci.co.uk/amharic/rss.xml",
+    "group": "World",
+    "lang": "am",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "amharic",
+      "world",
+      "news",
+      "ethiopia"
+    ],
+    "tardisId": "f-bbc-amharic"
+  },
+  {
+    "name": "BBC Afaan Oromoo",
+    "url": "https://feeds.bbci.co.uk/afaanoromoo/rss.xml",
+    "group": "World",
+    "lang": "om",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "oromo",
+      "world",
+      "news",
+      "ethiopia"
+    ],
+    "tardisId": "f-bbc-oromo"
+  },
+  {
+    "name": "BBC Tigrinya",
+    "url": "https://feeds.bbci.co.uk/tigrinya/rss.xml",
+    "group": "World",
+    "lang": "ti",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "tigrinya",
+      "world",
+      "news",
+      "eritrea"
+    ],
+    "tardisId": "f-bbc-tigrinya"
+  },
+  {
+    "name": "MIA Macedonia",
+    "url": "https://mia.mk/feed",
+    "group": "World",
+    "lang": "mk",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "macedonian",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-mia-mk"
+  },
+  {
+    "name": "Telex Hungary",
+    "url": "https://telex.hu/rss",
+    "group": "World",
+    "lang": "hu",
+    "kind": "article",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "hungarian",
+      "world",
+      "news",
+      "europe"
+    ],
+    "tardisId": "f-telex-hu"
+  }
+]
