@@ -126,6 +126,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +134,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.tricklenet.press.BuildConfig
+import com.tricklenet.press.data.AppUpdater
 import com.tricklenet.press.data.Article
 import com.tricklenet.press.data.DataMode
 import com.tricklenet.press.data.DownloadInfo
@@ -1863,7 +1866,8 @@ fun FeedRow(feed: Feed, onRefresh: () -> Unit, onRemove: () -> Unit, onToggle: (
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onClear: () -> Unit, onMergeCatalog: () -> Unit) {
+fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onClear: () -> Unit, onMergeCatalog: () -> Unit, onCheckForUpdates: () -> Unit = {}) {
+    val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Text("SETTINGS", style = MaterialTheme.typography.labelSmall, color = Accent, letterSpacing = 2.sp)
         Spacer(Modifier.height(8.dp))
@@ -2029,12 +2033,62 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
             OutlinedButton(onClick = onClear, shape = RoundedCornerShape(12.dp)) { Text("Clear cached articles (keep saved)", color = InkDim) }
         }
 
+        SettingsCard("Updates") {
+            Text("Installed version: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Ink, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Checks GitHub Releases on launch and opens a banner when a newer version is found. Nothing installs silently: Planetary Press downloads the signed release APK to Downloads and opens Android's installer.",
+                color = InkDim, style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = onCheckForUpdates,
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1206)),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Check for updates", fontWeight = FontWeight.Bold) }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(AppUpdater.RELEASES_URL)))
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Releases", color = InkDim) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Upgrading: install the newer signed release APK over this build (do not uninstall first — that erases feeds and settings). Debug and release builds use different signing keys, so switching between them requires uninstalling and resets app data.",
+                color = InkMuted, style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        SettingsCard("Support the project") {
+            val uriHandler = LocalUriHandler.current
+            Text(
+                "If you like my work, support it with a star ⭐ on GitHub — and I'd be even happier if you can help improve the project 😁. Your comments and direction help me stay motivated 🤔.",
+                color = InkDim, style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { uriHandler.openUri(AppUpdater.REPO_URL) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1206)),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Star on GitHub ⭐", fontWeight = FontWeight.Bold) }
+                OutlinedButton(
+                    onClick = { uriHandler.openUri("${AppUpdater.REPO_URL}/issues") },
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Share ideas", color = InkDim) }
+            }
+        }
+
         SettingsCard("About") {
             Text("Tricklenet Planetary Press", color = Ink, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text("A low-network text radio by Gorky Abrol (Immortal Beggar). Reads RSS/news like a radio station using your phone's built-in TTS.", color = InkDim, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            Text("v1.5.2 · Collapsible Advanced voice settings in Listening: pick Auto, Female or Male voice type for every language, or pin an exact device TTS voice per shortlisted language (offline voices preferred, automatic fallback), with pitch and sentence pause inside the same panel. Includes v1.5.1's strict language shortlist, source management (add news or podcast feeds with type and language, remove/restore feeds and podcast shows, richer OPML import/export with type, language, group and enabled state) and same-story grouping across providers: one entry per news item per language with a collapsible “Also covered by N other providers” list on demand. Includes v1.5.0's 60 world podcast shows across 29 languages, world-wide podcast search, Share, offline downloads, queue manager and playback modes, plus v1.4.0's 134 bundled feeds across 45 languages and the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+            Text("v1.5.3 · GitHub update checker with in-app update dialog + broadcast message banner (mirrors Tricklenet Planetary Radio), Settings → Updates with installed version/build and upgrade guidance, and a Support the project card asking for a GitHub star and feedback. Includes v1.5.2's collapsible Advanced voice settings (Auto/Female/Male voice type and exact device TTS voice per shortlisted language, offline-first fallback), v1.5.1's strict language shortlist, source management and same-story grouping across providers, v1.5.0's 60 world podcast shows across 29 languages, world-wide podcast search, Share, offline downloads, queue manager and playback modes, plus v1.4.0's 134 bundled feeds across 45 languages and the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text("Sister app to Tricklenet Planetary Radio & Tricklenet Planetary TV.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
         }

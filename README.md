@@ -4,6 +4,13 @@
 
 Sister app to [Tricklenet Planetary Radio](https://github.com/ImmortalBeggar/tricklenet-planetary-radio), [Tricklenet Planetary TV](https://github.com/ImmortalBeggar/tricklenet-world-tv), and [TARDIS 4.0.6](https://github.com/ImmortalBeggar/tardis).
 
+**v1.5.3 — Update checks, broadcast banner, GitHub star request:**
+
+- **Update available system (parity with Planetary Radio)** — Planetary Press checks GitHub Releases quietly on launch and shows an **Update vX.Y.Z available** dialog when a newer release exists, with release notes, **Later**, and **Download & Install**. The signed release APK is downloaded to your public Downloads folder and Android's own package installer is opened; nothing installs silently. A manual **Check for updates** button lives in Settings → Updates, which also shows the installed version and build number and explains upgrade vs debug/release signing rules.
+- **Broadcast message banner** — a dismissible banner fetched from the repo's `broadcast.json` (mirrors Tricklenet Planetary Radio) appears under the top bar with an optional action button, e.g. the GitHub star request.
+- **Support the project** — Settings has a **Support the project** card asking for a ⭐ on GitHub and feedback; the current broadcast carries the message: “If you like my work, support it with a star ⭐ on GitHub — and I'd be even happier if you can help improve the project 😁. Your comments and direction help me stay motivated 🤔.”
+- **Language shortlist race hardening** — settings saves and language-shortlist reconciliation are serialized against the latest stored shortlist, so rapid language toggles cannot race or lose a change.
+
 **v1.5.2 — Advanced collapsible TTS voice settings (male / female / exact device voice per language):**
 
 - **Advanced voice settings** — the Listening card in Settings now has a collapsible **Advanced voice settings** panel. Choose **Auto / Female / Male** voice type for every language, or pin an exact device TTS voice per shortlisted language from the list reported by your phone's speech engine (gender, locale, offline/network and quality shown). Offline voices always win over network voices; if a pinned voice is missing or a language is unsupported, Planetary Press falls back automatically and logs the chosen voice on the Doctor tab. Pitch and inter-sentence pause moved into the same panel; voice changes apply to the story that is currently playing.

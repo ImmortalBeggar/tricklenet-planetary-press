@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -101,6 +103,8 @@ class PressRepository(private val context: Context) {
     // Feeds that have failed at least once this session, so Doctor can show "recently resolved" when they recover.
     private val erroredFeedIds = ConcurrentHashMap.newKeySet<String>()
     private val recoveredLogged = ConcurrentHashMap.newKeySet<String>()
+    // Serializes language-shortlist edits so rapid toggles cannot race or lose updates.
+    private val languageMutex = Mutex()
     fun hadError(feedId: String): Boolean = erroredFeedIds.contains(feedId)
 
     private fun breakerAllows(key: String): Boolean {
@@ -220,7 +224,13 @@ class PressRepository(private val context: Context) {
     }
 
     /** Payload for the Settings language shortlist handler: counts of feeds switched on/off and cached stories dropped. */
-    data class LanguageChangeReport(val enabled: Int = 0, val disabled: Int = 0, val purged: Int = 0)
+    data class LanguageChangeReport(
+        val enabled: Int = 0,
+        val disabled: Int = 0,
+        val purged: Int = 0,
+        val added: List<String> = emptyList(),
+        val removed: List<String> = emptyList(),
+    )
 
     /**
      * Applies a language shortlist change. Newly added languages switch on their built-in feeds;
@@ -250,7 +260,7 @@ class PressRepository(private val context: Context) {
             purged = purgeDisallowedArticles(allowed - rem)
         }
         PressLog.i("catalog", "Language shortlist change · added=${add.joinToString(",").ifBlank { "-" }} enabled=$enabled · removed=${rem.joinToString(",").ifBlank { "-" }} disabled=$disabled purged=$purged")
-        LanguageChangeReport(enabled, disabled, purged)
+        LanguageChangeReport(enabled, disabled, purged, add.sorted(), rem.sorted())
     }
 
     private fun onUnmeteredNetwork(): Boolean = runCatching {
@@ -377,6 +387,21 @@ class PressRepository(private val context: Context) {
     suspend fun saveSettings(s: PressSettings) {
         context.pressDataStore.edit { it[KEY_SETTINGS] = s.toJson().toString() }
         PressLog.i("settings", "Saved · mode=${s.dataMode.label} · thumbs=${s.thumbnailMode.label} · wifiOnly=${s.wifiOnlyRefresh}")
+    }
+
+    /**
+     * Persists a settings change and applies any language-shortlist delta against the latest stored
+     * shortlist, serialized so rapid language toggles cannot race or lose a change.
+     */
+    suspend fun saveSettingsAndApplyLanguages(s: PressSettings): LanguageChangeReport = languageMutex.withLock {
+        val beforeCodes = settingsFlow.first().languageCodes
+        saveSettings(s)
+        val before = beforeCodes.toSet()
+        val after = s.languageCodes.toSet()
+        val added = after - before
+        val removed = before - after
+        if (added.isEmpty() && removed.isEmpty()) LanguageChangeReport()
+        else applyLanguageShortlist(added, removed).copy(added = added.sorted(), removed = removed.sorted())
     }
     suspend fun updateSettings(transform: (PressSettings) -> PressSettings) = context.pressDataStore.edit { prefs ->
         val cur = prefs[KEY_SETTINGS]?.let { runCatching { JSONObject(it).toSettings() }.getOrNull() } ?: PressSettings()

@@ -5,8 +5,10 @@ import android.net.Uri
 import android.os.Environment
 import androidx.core.content.FileProvider
 import java.io.File
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -34,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.tricklenet.press.BuildConfig
+import com.tricklenet.press.data.AppUpdater
 import com.tricklenet.press.data.Article
 import com.tricklenet.press.data.DownloadInfo
 import com.tricklenet.press.data.FeedKind
@@ -112,9 +119,49 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
     var refreshMsg by remember { mutableStateOf<String?>(null) }
     var importMsg by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val updater = remember { AppUpdater(ctx.applicationContext) }
+    var availableUpdate by remember { mutableStateOf<AppUpdater.UpdateInfo?>(null) }
+    var broadcast by remember { mutableStateOf<AppUpdater.BroadcastMessage?>(null) }
 
     LaunchedEffect(refreshMsg) { refreshMsg?.let { snackbar.showSnackbar(it) } }
     LaunchedEffect(importMsg) { importMsg?.let { snackbar.showSnackbar(it) } }
+    // Silent low-cost check on launch: GitHub latest release + optional broadcast banner. Failures are ignored.
+    LaunchedEffect(Unit) {
+        updater.checkForUpdate().onSuccess { info -> if (info != null) availableUpdate = info }
+        updater.fetchBroadcast().onSuccess { msg -> if (msg != null) broadcast = msg }
+    }
+
+    availableUpdate?.let { info ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("Update v${info.versionName} available") },
+            text = {
+                Text(
+                    info.notes.ifBlank {
+                        "A new version of Tricklenet Planetary Press is ready to download to your Downloads folder and install."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (info.apkUrl != null) {
+                            updater.downloadAndInstall(info)
+                            scope.launch { snackbar.showSnackbar("Downloading v${info.versionName} to Downloads…") }
+                        } else {
+                            runCatching {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
+                            }
+                        }
+                        availableUpdate = null
+                    },
+                ) { Text(if (info.apkUrl != null) "Download & Install" else "Open Release") }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) { Text("Later") }
+            },
+        )
+    }
     LaunchedEffect(initialAddUrl) {
         if (!initialAddUrl.isNullOrBlank()) {
             addUrl = initialAddUrl; addName = ""; showAddFeed = true; onConsumedAddUrl()
@@ -376,7 +423,36 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
             }
         },
     ) { inner ->
-        Box(modifier = Modifier.fillMaxSize().padding(inner).background(Bg)) {
+        Column(modifier = Modifier.fillMaxSize().padding(inner).background(Bg)) {
+            // Broadcast banner (mirrors Tricklenet Planetary Radio): dismissible, fetched once on launch.
+            broadcast?.let { msg ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = CardBg,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Accent.copy(alpha = 0.4f)),
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (msg.title.isNotBlank()) {
+                                Text(msg.title, style = MaterialTheme.typography.labelLarge, color = Accent)
+                            }
+                            if (msg.message.isNotBlank()) {
+                                Text(msg.message, style = MaterialTheme.typography.bodySmall, color = InkDim)
+                            }
+                        }
+                        if (msg.ctaUrl.isNotBlank()) {
+                            TextButton(onClick = {
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(msg.ctaUrl))) }
+                            }) { Text(msg.ctaLabel.ifBlank { "Open" }, color = Accent) }
+                        }
+                        IconButton(onClick = { broadcast = null }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = InkMuted)
+                        }
+                    }
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.STATIONS -> StationsTab(
                     groups, selectedGroup, { selectedGroup = it },
@@ -513,13 +589,12 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                 Tab.SETTINGS -> SettingsTab(
                     settings,
                     onChange = { s ->
-                        val added = s.languageCodes.filter { it !in settings.languageCodes }
-                        val removed = settings.languageCodes.filter { it !in s.languageCodes }
                         scope.launch {
-                            repo.saveSettings(s)
+                            val r = runCatching { repo.saveSettingsAndApplyLanguages(s) }
+                                .getOrElse { PressRepository.LanguageChangeReport() }
+                            val added = r.added
+                            val removed = r.removed
                             if (added.isNotEmpty() || removed.isNotEmpty()) {
-                                val r = runCatching { repo.applyLanguageShortlist(added, removed) }
-                                    .getOrElse { PressRepository.LanguageChangeReport() }
                                 val parts = buildList {
                                     if (added.isNotEmpty()) add("Added ${added.joinToString(", ") { c -> PressLanguages.englishName(c) }} · switched on ${r.enabled} feed(s)")
                                     if (removed.isNotEmpty()) add("Removed ${removed.joinToString(", ") { c -> PressLanguages.englishName(c) }} · switched off ${r.disabled} feed(s), dropped ${r.purged} cached stor${if (r.purged == 1) "y" else "ies"}")
@@ -531,7 +606,21 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     },
                     onClear = { scope.launch { repo.clearCache(); refreshMsg = "Cache cleared (saved items kept)" } },
                     onMergeCatalog = { scope.launch { val changed = repo.mergeCatalog(restoreRemoved = true); refreshMsg = if (changed) "Built-in catalog restored" else "Catalog already up to date" } },
+                    onCheckForUpdates = {
+                        scope.launch {
+                            refreshMsg = "Checking for updates…"
+                            updater.checkForUpdate()
+                                .onSuccess { info ->
+                                    if (info != null) {
+                                        availableUpdate = info
+                                        refreshMsg = "Update v${info.versionName} available"
+                                    } else refreshMsg = "You are up to date (v${BuildConfig.VERSION_NAME})."
+                                }
+                                .onFailure { err -> refreshMsg = "Update check failed: ${err.message ?: "network error"}" }
+                        }
+                    },
                 )
+            }
             }
         }
     }
