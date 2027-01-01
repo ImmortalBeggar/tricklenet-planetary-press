@@ -148,6 +148,8 @@ import com.tricklenet.press.data.PressSettings
 import com.tricklenet.press.data.ThemeMode
 import com.tricklenet.press.data.ThumbnailMode
 import com.tricklenet.press.player.NowPlaying
+import com.tricklenet.press.player.TtsVoiceCatalog
+import com.tricklenet.press.player.TtsVoiceOption
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.tricklenet.press.ui.theme.Accent
@@ -1970,28 +1972,13 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
 
         SettingsCard("Listening") {
             var rate by remember { mutableStateOf(settings.speechRate) }
-            var pitch by remember { mutableStateOf(settings.pitch) }
-            var pause by remember { mutableStateOf(settings.sentencePauseMs) }
+            var showAdvanced by remember { mutableStateOf(false) }
             LaunchedEffect(settings.speechRate) { rate = settings.speechRate }
-            LaunchedEffect(settings.pitch) { pitch = settings.pitch }
-            LaunchedEffect(settings.sentencePauseMs) { pause = settings.sentencePauseMs }
             Text("Reading speed: ${"%.2f".format(rate)}x", color = Ink)
             Slider(
                 value = rate, onValueChange = { rate = it },
                 onValueChangeFinished = { onChange(settings.copy(speechRate = rate)) },
                 valueRange = 0.6f..1.8f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-            )
-            Text("Pitch: ${"%.2f".format(pitch)}", color = Ink)
-            Slider(
-                value = pitch, onValueChange = { pitch = it },
-                onValueChangeFinished = { onChange(settings.copy(pitch = pitch)) },
-                valueRange = 0.8f..1.3f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-            )
-            Text("Pause between sentences: $pause ms", color = Ink)
-            Slider(
-                value = pause.toFloat(), onValueChange = { pause = it.toInt() },
-                onValueChangeFinished = { onChange(settings.copy(sentencePauseMs = pause)) },
-                valueRange = 0f..1200f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
             )
             RowToggle("Auto-advance to next story", settings.autoAdvance) { onChange(settings.copy(autoAdvance = it)) }
             Spacer(Modifier.height(8.dp))
@@ -2006,6 +1993,23 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
                         colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
                     )
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2.copy(alpha = 0.6f))
+                    .clickable { showAdvanced = !showAdvanced }.padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (showAdvanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Advanced voice settings", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text(voiceSettingsSummary(settings), color = InkMuted, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Rounded.GraphicEq, null, tint = Accent, modifier = Modifier.size(18.dp))
+            }
+            AnimatedVisibility(visible = showAdvanced) {
+                VoiceAdvancedPanel(settings, onChange)
             }
         }
 
@@ -2030,11 +2034,153 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
             Spacer(Modifier.height(4.dp))
             Text("A low-network text radio by Gorky Abrol (Immortal Beggar). Reads RSS/news like a radio station using your phone's built-in TTS.", color = InkDim, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            Text("v1.5.1 · Strict language shortlist (removing a language switches its feeds off, stops syncing and hides its stories and shows), Tricklenet Planetary Radio-style source management (add news or podcast feeds with type and language, remove/restore feeds and podcast shows, richer OPML import/export with type, language, group and enabled state), and same-story grouping across providers: one entry per news item per language with a collapsible “Also covered by N other providers” list on demand. Includes v1.5.0's 60 world podcast shows across 29 languages, world-wide podcast search, Share, offline downloads, queue manager and playback modes, plus v1.4.0's 134 bundled feeds across 45 languages and the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+            Text("v1.5.2 · Collapsible Advanced voice settings in Listening: pick Auto, Female or Male voice type for every language, or pin an exact device TTS voice per shortlisted language (offline voices preferred, automatic fallback), with pitch and sentence pause inside the same panel. Includes v1.5.1's strict language shortlist, source management (add news or podcast feeds with type and language, remove/restore feeds and podcast shows, richer OPML import/export with type, language, group and enabled state) and same-story grouping across providers: one entry per news item per language with a collapsible “Also covered by N other providers” list on demand. Includes v1.5.0's 60 world podcast shows across 29 languages, world-wide podcast search, Share, offline downloads, queue manager and playback modes, plus v1.4.0's 134 bundled feeds across 45 languages and the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text("Sister app to Tricklenet Planetary Radio & Tricklenet Planetary TV.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(90.dp))
+    }
+}
+
+private fun voiceSettingsSummary(settings: PressSettings): String {
+    val gender = when (settings.ttsVoiceGender) {
+        "female" -> "Female"
+        "male" -> "Male"
+        else -> "Auto"
+    }
+    val pinned = settings.ttsVoices.size
+    return if (pinned > 0) {
+        "$gender voice type · $pinned language voice${if (pinned == 1) "" else "s"} pinned · pitch ${"%.2f".format(settings.pitch)}"
+    } else {
+        "$gender voice type · system voice per language · pitch ${"%.2f".format(settings.pitch)}"
+    }
+}
+
+/**
+ * Collapsible advanced TTS controls: male/female voice preference, an exact device voice per
+ * language, pitch and pause. Lives inside the Listening card so the common controls stay simple.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceAdvancedPanel(settings: PressSettings, onChange: (PressSettings) -> Unit) {
+    val ctx = LocalContext.current
+    val shortlist = settings.languageCodes
+    var selectedLang by remember { mutableStateOf(shortlist.firstOrNull() ?: "en") }
+    LaunchedEffect(shortlist) {
+        if (selectedLang !in shortlist) selectedLang = shortlist.firstOrNull() ?: "en"
+    }
+    var pitch by remember { mutableStateOf(settings.pitch) }
+    var pause by remember { mutableStateOf(settings.sentencePauseMs) }
+    LaunchedEffect(settings.pitch) { pitch = settings.pitch }
+    LaunchedEffect(settings.sentencePauseMs) { pause = settings.sentencePauseMs }
+    var voices by remember { mutableStateOf<List<TtsVoiceOption>?>(null) }
+    LaunchedEffect(Unit) {
+        voices = runCatching { TtsVoiceCatalog.list(ctx) }.getOrDefault(emptyList())
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text("Voice type (all languages)", color = Ink, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("auto" to "Auto", "female" to "Female", "male" to "Male").forEach { (value, label) ->
+                FilterChip(
+                    selected = settings.ttsVoiceGender == value,
+                    onClick = { onChange(settings.copy(ttsVoiceGender = value)) },
+                    label = { Text(label) },
+                    colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Prefers a female or male system voice wherever the TTS engine offers one. Offline voices are always chosen before network voices, because Planetary Press is built for low networks.",
+            color = InkMuted, style = MaterialTheme.typography.bodySmall,
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Text("Device voice per language", color = Ink, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            shortlist.forEach { code ->
+                FilterChip(
+                    selected = selectedLang == code,
+                    onClick = { selectedLang = code },
+                    label = { Text(PressLanguages.chipLabel(code)) },
+                    colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        val loaded = voices
+        if (loaded == null) {
+            Text("Loading device voices…", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+        } else {
+            val langVoices = loaded.filter { it.language.equals(selectedLang, true) }
+            val pinned = settings.ttsVoices[selectedLang]
+            VoiceOptionRow(
+                title = "Automatic — use my voice type preference",
+                subtitle = "Best available offline voice for ${PressLanguages.englishName(selectedLang)}",
+                selected = pinned.isNullOrBlank(),
+                onClick = { onChange(settings.copy(ttsVoices = settings.ttsVoices - selectedLang)) },
+            )
+            if (langVoices.isEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "No selectable ${PressLanguages.englishName(selectedLang)} voices reported by this engine. Android Settings → Text-to-speech → Install voice data may add more.",
+                    color = InkMuted, style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                langVoices.forEach { v ->
+                    VoiceOptionRow(
+                        title = "${genderLabel(v.gender)} · ${v.localeTag} · ${if (v.requiresNetwork) "Network" else "Offline"} voice",
+                        subtitle = "${v.name} · quality ${v.quality}",
+                        selected = pinned == v.name,
+                        onClick = { onChange(settings.copy(ttsVoices = settings.ttsVoices + (selectedLang to v.name))) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "A pinned voice is used for stories in that language; other languages follow the voice type above. If the voice disappears from the device, Planetary Press falls back automatically.",
+            color = InkMuted, style = MaterialTheme.typography.bodySmall,
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Text("Pitch: ${"%.2f".format(pitch)}", color = Ink)
+        Slider(
+            value = pitch, onValueChange = { pitch = it },
+            onValueChangeFinished = { onChange(settings.copy(pitch = pitch)) },
+            valueRange = 0.8f..1.3f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
+        )
+        Text("Pause between sentences: $pause ms", color = Ink)
+        Slider(
+            value = pause.toFloat(), onValueChange = { pause = it.toInt() },
+            onValueChangeFinished = { onChange(settings.copy(sentencePauseMs = pause)) },
+            valueRange = 0f..1200f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
+        )
+    }
+}
+
+private fun genderLabel(gender: String?): String = when (gender) {
+    "female" -> "Female"
+    "male" -> "Male"
+    else -> "System"
+}
+
+@Composable
+private fun VoiceOptionRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) AccentSoft else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (selected) Accent else Ink, style = MaterialTheme.typography.labelMedium)
+            Text(subtitle, color = InkMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = Accent, modifier = Modifier.size(18.dp))
     }
 }
 

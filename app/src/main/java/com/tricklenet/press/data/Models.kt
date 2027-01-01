@@ -121,6 +121,10 @@ data class PressSettings(
     val speechRate: Float = 1.0f,
     val pitch: Float = 1.0f,
     val sentencePauseMs: Int = 350,
+    // TTS voice preference: "auto" | "female" | "male" across languages.
+    val ttsVoiceGender: String = "auto",
+    // Optional exact system TTS voice per language code (language -> Voice.name); empty = automatic.
+    val ttsVoices: Map<String, String> = emptyMap(),
     val autoAdvance: Boolean = true,
     val stopAfter: Int = 0, // 0 = never
     val wifiOnlyRefresh: Boolean = false,
@@ -183,6 +187,8 @@ fun JSONObject.toArticle(): Article = Article(
 fun PressSettings.toJson(): JSONObject = JSONObject().apply {
     put("dataMode", dataMode.name); put("themeMode", themeMode.name); put("speechRate", speechRate.toDouble())
     put("pitch", pitch.toDouble()); put("sentencePauseMs", sentencePauseMs); put("autoAdvance", autoAdvance)
+    put("ttsVoiceGender", ttsVoiceGender)
+    put("ttsVoices", JSONObject().apply { ttsVoices.forEach { (k, v) -> put(k, v) } })
     put("stopAfter", stopAfter); put("wifiOnlyRefresh", wifiOnlyRefresh)
     put("thumbnailMode", thumbnailMode.name)
     put("languages", JSONArray(languageCodes))
@@ -194,6 +200,10 @@ fun JSONObject.toSettings(): PressSettings = PressSettings(
     speechRate = optDouble("speechRate", 1.0).toFloat().coerceIn(0.5f, 2.0f),
     pitch = optDouble("pitch", 1.0).toFloat().coerceIn(0.5f, 1.5f),
     sentencePauseMs = optInt("sentencePauseMs", 350).coerceIn(0, 2000),
+    ttsVoiceGender = optString("ttsVoiceGender", "auto").let { if (it == "female" || it == "male") it else "auto" },
+    ttsVoices = optJSONObject("ttsVoices")?.let { o ->
+        o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() }
+    } ?: emptyMap(),
     autoAdvance = optBoolean("autoAdvance", true),
     stopAfter = optInt("stopAfter", 0).coerceIn(0, 50),
     wifiOnlyRefresh = optBoolean("wifiOnlyRefresh", false),

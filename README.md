@@ -4,6 +4,10 @@
 
 Sister app to [Tricklenet Planetary Radio](https://github.com/ImmortalBeggar/tricklenet-planetary-radio), [Tricklenet Planetary TV](https://github.com/ImmortalBeggar/tricklenet-world-tv), and [TARDIS 4.0.6](https://github.com/ImmortalBeggar/tardis).
 
+**v1.5.2 — Advanced collapsible TTS voice settings (male / female / exact device voice per language):**
+
+- **Advanced voice settings** — the Listening card in Settings now has a collapsible **Advanced voice settings** panel. Choose **Auto / Female / Male** voice type for every language, or pin an exact device TTS voice per shortlisted language from the list reported by your phone's speech engine (gender, locale, offline/network and quality shown). Offline voices always win over network voices; if a pinned voice is missing or a language is unsupported, Planetary Press falls back automatically and logs the chosen voice on the Doctor tab. Pitch and inter-sentence pause moved into the same panel; voice changes apply to the story that is currently playing.
+
 **v1.5.1 — Strict language shortlist, source management, same-story grouping across providers:**
 
 - **Languages now obey the shortlist strictly** — removing a language in Settings → Languages switches its built-in feeds off, drops its cached non-saved stories and queued items, hides its shows and episodes, and stops all future syncing. Adding a language switches its built-in feeds back on. Stale enabled flags from older builds are repaired on launch, and custom feeds you added yourself are never touched. Saved stories are kept.

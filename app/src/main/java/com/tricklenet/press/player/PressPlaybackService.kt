@@ -191,11 +191,17 @@ class PressPlaybackService : Service() {
         // Keep the service's playback mode glued to the persisted setting so the Stations button and Now Playing agree.
         scope.launch {
             repo.settingsFlow.collect { s ->
+                val prev = settings
                 settings = s
                 mode = s.playbackMode
                 if (nowPlaying.value.article != null && nowPlaying.value.mode != s.playbackMode) {
                     nowPlaying.value = nowPlaying.value.copy(mode = s.playbackMode)
                     updateNotification()
+                }
+                // Apply a voice change immediately to the active TTS story (next utterance picks it up).
+                val active = nowPlaying.value.article
+                if (active != null && !nowPlaying.value.isPodcast && (prev.ttsVoiceGender != s.ttsVoiceGender || prev.ttsVoices != s.ttsVoices)) {
+                    tts?.setConfig(s.speechRate, s.pitch, s.sentencePauseMs, active.lang, s.ttsVoiceGender, s.ttsVoices)
                 }
             }
         }
@@ -322,7 +328,10 @@ class PressPlaybackService : Service() {
 
     private fun playTts(article: Article, startSentence: Int) {
         val engine = tts ?: return
-        engine.setConfig(settings.speechRate, settings.pitch, settings.sentencePauseMs, article.lang)
+        engine.setConfig(
+            settings.speechRate, settings.pitch, settings.sentencePauseMs, article.lang,
+            settings.ttsVoiceGender, settings.ttsVoices,
+        )
         engine.speakArticle(
             articleId = article.id,
             fullText = article.text.ifBlank { article.title + ". " + article.summary },
