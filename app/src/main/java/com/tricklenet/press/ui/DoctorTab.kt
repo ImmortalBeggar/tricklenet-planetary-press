@@ -94,6 +94,8 @@ fun DoctorTab(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val logs by PressLog.entries.collectAsState()
+    val downloads by repo.downloadsFlow.collectAsState(initial = emptyMap<String, com.tricklenet.press.data.DownloadInfo>())
+    val persistedQueue by repo.queueFlow.collectAsState(initial = emptyList())
     var busy by remember { mutableStateOf(false) }
     var probeResult by remember { mutableStateOf("") }
     var voiceResult by remember { mutableStateOf("") }
@@ -128,6 +130,10 @@ fun DoctorTab(
     val fullCount = articles.count { it.fullTextFetched }
     val listenedCount = articles.count { it.listened }
     val withImages = articles.count { !it.imageUrl.isNullOrBlank() }
+    val (dlFiles, dlBytes) = remember(statsTick, downloads) { repo.downloadStats() }
+    val podcastFeeds = feeds.count { it.kind == com.tricklenet.press.data.FeedKind.PODCAST }
+    val queueSize = if (np.article != null && np.queue.isNotEmpty()) np.queue.size else persistedQueue.size
+    val mode = settings.playbackMode
 
     val diagnostics = buildString {
         appendLine("App: Tricklenet Planetary Press $versionName (build $versionCode)")
@@ -139,6 +145,8 @@ fun DoctorTab(
         appendLine("Feeds: ${feeds.size} total · $enabledFeeds enabled · ${issueFeeds.size} with issues · $neverSynced not synced yet")
         appendLine("Articles: ${articles.size} cached · $withImages with image URL · $fullCount full-text · $savedCount saved · $listenedCount listened")
         appendLine("Catalog version: $catalogVer · Languages: ${settings.languageCodes.joinToString(",") { c -> com.tricklenet.press.data.PressLanguages.englishName(c) }}")
+        appendLine("Podcasts: $podcastFeeds show(s) in library · ${articles.count { !it.audioUrl.isNullOrBlank() }} episodes cached · ${downloads.size} downloaded ($dlFiles files · ${"%.1f".format(Locale.US, dlBytes / 1024f / 1024f)} MB offline)")
+        appendLine("Queue: $queueSize item(s) · mode=${mode.label} (${mode.description})")
         appendLine("Notifications: $notifyPerm")
         appendLine("TTS: $ttsEngines")
         appendLine("Playback: ${np.article?.title?.take(70) ?: "(idle)"} · speaking=${np.speaking} · sentence=${np.sentenceIndex}/${np.totalSentences}" + (if (np.isPodcast) " · podcast ${np.podcastPosMs / 1000}s/${np.podcastDurMs / 1000}s" else "") + (np.error?.let { " · error=$it" } ?: ""))

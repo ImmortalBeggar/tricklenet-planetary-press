@@ -11,6 +11,15 @@ enum class DataMode(val label: String, val maxItems: Int, val maxAttempts: Int, 
     RICH("Wi-Fi rich", 40, 2, 6)
 }
 enum class ThemeMode { DARK, AMOLED, LIGHT }
+enum class PlaybackMode(val label: String, val description: String) {
+    SERIAL("Serial", "Plays the queue in order, then stops"),
+    REPEAT_ONE("Repeat one", "Repeats the current story or episode"),
+    REPEAT_ALL("Loop", "Loops the whole queue forever"),
+    SHUFFLE("Shuffle", "Plays the queue in random order");
+
+    /** Music-player style cycle order: Serial → Repeat one → Loop → Shuffle → Serial. */
+    fun next(): PlaybackMode = entries[(ordinal + 1) % entries.size]
+}
 enum class ThumbnailMode(val label: String) {
     OFF("Off"),
     WIFI_ONLY("Wi-Fi only"),
@@ -63,6 +72,37 @@ data class Article(
 
 data class PlaybackProgress(val articleId: String = "", val sentenceIndex: Int = 0, val audioPosMs: Long = 0L)
 
+/** A podcast/audio episode saved to app storage for offline listening. */
+data class DownloadInfo(
+    val articleId: String = "",
+    val file: String = "",
+    val bytes: Long = 0L,
+    val downloadedAt: Long = 0L,
+    val url: String = "",
+    val title: String = "",
+    val feedName: String = "",
+    val durationSec: Int = 0,
+)
+fun DownloadInfo.toJson(): JSONObject = JSONObject().apply {
+    put("articleId", articleId); put("file", file); put("bytes", bytes); put("downloadedAt", downloadedAt)
+    put("url", url); put("title", title); put("feedName", feedName); put("durationSec", durationSec)
+}
+fun JSONObject.toDownload(): DownloadInfo = DownloadInfo(
+    articleId = optString("articleId"), file = optString("file"), bytes = optLong("bytes", 0L),
+    downloadedAt = optLong("downloadedAt", 0L), url = optString("url"), title = optString("title"),
+    feedName = optString("feedName"), durationSec = optInt("durationSec", 0),
+)
+/** A podcast show returned by the online podcast directory (iTunes Search API). */
+data class PodcastHit(
+    val name: String = "",
+    val artist: String = "",
+    val feedUrl: String = "",
+    val genre: String = "",
+    val artworkUrl: String = "",
+    val episodes: Int = 0,
+    val country: String = "",
+)
+
 data class PressSettings(
     val dataMode: DataMode = DataMode.LEAN,
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -75,6 +115,8 @@ data class PressSettings(
     val thumbnailMode: ThumbnailMode = ThumbnailMode.WIFI_ONLY,
     // Shortlist of language codes shown as filter chips on Stations (see PressLanguages).
     val languages: List<String> = PressLanguages.defaultShortlist,
+    // Queue behaviour cycled by the shuffle/mode button (Serial → Repeat one → Loop → Shuffle).
+    val playbackMode: PlaybackMode = PlaybackMode.SERIAL,
 ) {
     /** Valid, de-duplicated language codes from the shortlist. */
     val languageCodes: List<String> get() = PressLanguages.normalizeList(languages)
@@ -130,6 +172,7 @@ fun PressSettings.toJson(): JSONObject = JSONObject().apply {
     put("stopAfter", stopAfter); put("wifiOnlyRefresh", wifiOnlyRefresh)
     put("thumbnailMode", thumbnailMode.name)
     put("languages", JSONArray(languageCodes))
+    put("playbackMode", playbackMode.name)
 }
 fun JSONObject.toSettings(): PressSettings = PressSettings(
     dataMode = runCatching { DataMode.valueOf(optString("dataMode", "LEAN")) }.getOrDefault(DataMode.LEAN),
@@ -143,4 +186,5 @@ fun JSONObject.toSettings(): PressSettings = PressSettings(
     thumbnailMode = runCatching { ThumbnailMode.valueOf(optString("thumbnailMode", "WIFI_ONLY")) }.getOrDefault(ThumbnailMode.WIFI_ONLY),
     languages = optJSONArray("languages")?.let { arr -> PressLanguages.normalizeList((0 until arr.length()).map { arr.optString(it) }) }
         ?: PressLanguages.defaultShortlist,
+    playbackMode = runCatching { PlaybackMode.valueOf(optString("playbackMode", "SERIAL")) }.getOrDefault(PlaybackMode.SERIAL),
 )

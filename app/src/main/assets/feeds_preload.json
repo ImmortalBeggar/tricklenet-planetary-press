@@ -1110,5 +1110,815 @@
       "europe"
     ],
     "tardisId": "f-telex-hu"
+  },
+  {
+    "name": "SBS Hindi",
+    "url": "https://feeds.sbs.com.au/sbs-hindi",
+    "group": "Podcasts",
+    "lang": "hi",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-hindi"
+  },
+  {
+    "name": "Roz Ki Khabar (Hindi news)",
+    "url": "https://anchor.fm/s/104a0c8b4/podcast/rss",
+    "group": "Podcasts",
+    "lang": "hi",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-roz-ki-khabar-hindi-news"
+  },
+  {
+    "name": "BBC Hindi: Duniya Jahan",
+    "url": "https://podcasts.files.bbci.co.uk/p05525mc.rss",
+    "group": "Podcasts",
+    "lang": "hi",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-bbc-hindi-duniya-jahan"
+  },
+  {
+    "name": "SBS Urdu",
+    "url": "https://sbs-ondemand.streamguys1.com/sbs-urdu/",
+    "group": "Podcasts",
+    "lang": "ur",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-urdu"
+  },
+  {
+    "name": "SBS Punjabi",
+    "url": "https://sbs-ondemand.streamguys1.com/sbs-punjabi/",
+    "group": "Podcasts",
+    "lang": "pa",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-punjabi"
+  },
+  {
+    "name": "SBS Tamil",
+    "url": "https://sbs-ondemand.streamguys1.com/sbs-tamil/",
+    "group": "Podcasts",
+    "lang": "ta",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-tamil"
+  },
+  {
+    "name": "SBS Gujarati",
+    "url": "https://sbs-ondemand.streamguys1.com/sbs-gujarati/",
+    "group": "Podcasts",
+    "lang": "gu",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-gujarati"
+  },
+  {
+    "name": "SBS Malayalam",
+    "url": "https://sbs-ondemand.streamguys1.com/sbs-malayalam/",
+    "group": "Podcasts",
+    "lang": "ml",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-malayalam"
+  },
+  {
+    "name": "BBC Arabic: Yastahiq Al-Intibah",
+    "url": "https://podcasts.files.bbci.co.uk/p0h6d6nm.rss",
+    "group": "Podcasts",
+    "lang": "ar",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-bbc-arabic-yastahiq-al-intibah"
+  },
+  {
+    "name": "BBC Arabic: Special Coverage",
+    "url": "https://podcasts.files.bbci.co.uk/p086jpqy.rss",
+    "group": "Podcasts",
+    "lang": "ar",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-bbc-arabic-special-coverage"
+  },
+  {
+    "name": "SBS Arabic News",
+    "url": "https://sbs-ondemand.streamguys1.com/arabic-newsflash/",
+    "group": "Podcasts",
+    "lang": "ar",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-arabic-news"
+  },
+  {
+    "name": "Asharq Al-Awsat: Ijaz",
+    "url": "https://www.spreaker.com/show/5453734/episodes/feed",
+    "group": "Podcasts",
+    "lang": "ar",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-asharq-al-awsat-ijaz"
+  },
+  {
+    "name": "Thmanyah: Al Fajr",
+    "url": "https://files.hosting.thmanyah.com/podcasts/81/1713782173698-652/rss-feed.rss",
+    "group": "Podcasts",
+    "lang": "ar",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-thmanyah-al-fajr"
+  },
+  {
+    "name": "BBC Persian: Pargar",
+    "url": "https://podcasts.files.bbci.co.uk/p02pc9wf.rss",
+    "group": "Podcasts",
+    "lang": "fa",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-bbc-persian-pargar"
+  },
+  {
+    "name": "SBS Persian News",
+    "url": "https://sbs-ondemand.streamguys1.com/persian-newsflash/",
+    "group": "Podcasts",
+    "lang": "fa",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sbs-persian-news"
+  },
+  {
+    "name": "BBC Russian: What Was That?",
+    "url": "https://podcasts.files.bbci.co.uk/p076qqzl.rss",
+    "group": "Podcasts",
+    "lang": "ru",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-bbc-russian-what-was-that"
+  },
+  {
+    "name": "Zhivoy Gvozd",
+    "url": "https://cloud.mave.digital/41353",
+    "group": "Podcasts",
+    "lang": "ru",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-zhivoy-gvozd"
+  },
+  {
+    "name": "Hromadske Radio",
+    "url": "https://hromadske.radio/podcasts/feed",
+    "group": "Podcasts",
+    "lang": "uk",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-hromadske-radio"
+  },
+  {
+    "name": "Deutschlandfunk: Die Nachrichten",
+    "url": "https://www.deutschlandfunk.de/nachrichten-108.xml",
+    "group": "Podcasts",
+    "lang": "de",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-deutschlandfunk-die-nachrichten"
+  },
+  {
+    "name": "France TV: C dans l'air",
+    "url": "https://api.octopus.saooti.com/rss/playlist/500.rss",
+    "group": "Podcasts",
+    "lang": "fr",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-france-tv-c-dans-l-air"
+  },
+  {
+    "name": "RTL: Les Grosses Têtes",
+    "url": "https://feeds.audiomeans.fr/feed/d7c6111b-04c1-46bc-b74c-d941a90d37fb.xml",
+    "group": "Podcasts",
+    "lang": "fr",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-rtl-les-grosses-t-tes"
+  },
+  {
+    "name": "HugoDécrypte",
+    "url": "https://feeds.acast.com/public/shows/95497e34-ecc2-596a-b910-bb3342918621",
+    "group": "Podcasts",
+    "lang": "fr",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-hugod-crypte"
+  },
+  {
+    "name": "RFI: Journal en français facile",
+    "url": "https://apis.fle.rfi.fr/products/get_product/fle_getpodcast_by_nid_author_rfi?token_application=applepodcast_fle&program.entrepriseId=WBMZ39-FLE-FR-20220627",
+    "group": "Podcasts",
+    "lang": "fr",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-rfi-journal-en-fran-ais-facile"
+  },
+  {
+    "name": "OndaCero: Noticias mediodía",
+    "url": "https://www.ondacero.es/rss/podcast/triton/mount/ATRESMEDIA_NOTICIAS_MEDIODIA_AOD_P/origin/fastly",
+    "group": "Podcasts",
+    "lang": "es",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-ondacero-noticias-mediod-a"
+  },
+  {
+    "name": "OndaCero: La Brújula",
+    "url": "https://www.ondacero.es/rss/podcast/triton/mount/ATRESMEDIA_LA_BRUJULA_AOD_P/origin/fastly",
+    "group": "Podcasts",
+    "lang": "es",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-ondacero-la-br-jula"
+  },
+  {
+    "name": "RTP Antena 1: Noticiário",
+    "url": "https://www.omnycontent.com/d/playlist/f175b1e3-ecc7-4dc5-8307-b3aa008ffd8a/d1fe3b63-b8c1-4962-abdc-b40300f6c3e4/5dceb6f0-be7b-409b-b512-b40300f6c3ec/podcast.rss",
+    "group": "Podcasts",
+    "lang": "pt",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-rtp-antena-1-notici-rio"
+  },
+  {
+    "name": "CBN: Estúdio CBN",
+    "url": "https://feeds.megaphone.fm/GLOBO6870877485",
+    "group": "Podcasts",
+    "lang": "pt",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-cbn-est-dio-cbn"
+  },
+  {
+    "name": "CBN: As Notícias Mais Recentes",
+    "url": "https://feeds.megaphone.fm/GLOBO1208079775",
+    "group": "Podcasts",
+    "lang": "pt",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-cbn-as-not-cias-mais-recentes"
+  },
+  {
+    "name": "Chora Media: Stories",
+    "url": "https://feeds.megaphone.fm/GLT7160542006",
+    "group": "Podcasts",
+    "lang": "it",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-chora-media-stories"
+  },
+  {
+    "name": "Radio 24: Nessun luogo è lontano",
+    "url": "https://feeds.simplecast.com/jpdGB8Qk",
+    "group": "Podcasts",
+    "lang": "it",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-radio-24-nessun-luogo-lontano"
+  },
+  {
+    "name": "Het Parool: Café Parool",
+    "url": "https://www.omnycontent.com/d/playlist/33dbd2dc-d464-471d-9feb-abae00330078/2d547101-744e-4017-8abe-ae8300865876/977f5c8d-f922-4af1-a71e-ae83008696cf/podcast.rss",
+    "group": "Podcasts",
+    "lang": "nl",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-het-parool-caf-parool"
+  },
+  {
+    "name": "Sveriges Radio: Ekot",
+    "url": "https://public-api.sr.se/rss/ekot-nyhetssandning",
+    "group": "Podcasts",
+    "lang": "sv",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sveriges-radio-ekot"
+  },
+  {
+    "name": "Sveriges Radio: Godmorgon världen",
+    "url": "https://public-api.sr.se/rss/godmorgon-varlden",
+    "group": "Podcasts",
+    "lang": "sv",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-sveriges-radio-godmorgon-v-rlden"
+  },
+  {
+    "name": "Radio ZET: Gość Radia ZET",
+    "url": "https://player.radiozet.pl/externals/xml/radio-zet-gosc-radia-zet.xml",
+    "group": "Podcasts",
+    "lang": "pl",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-radio-zet-go-radia-zet"
+  },
+  {
+    "name": "Onet: Stan Wyjątkowy",
+    "url": "https://rss.libsyn.com/shows/176861/destinations/1197596.xml",
+    "group": "Podcasts",
+    "lang": "pl",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-onet-stan-wyj-tkowy"
+  },
+  {
+    "name": "Kısa Dalga Bülten",
+    "url": "https://feeds.megaphone.fm/kisa-dalga-bulten",
+    "group": "Podcasts",
+    "lang": "tr",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-k-sa-dalga-b-lten"
+  },
+  {
+    "name": "Almanya kompakt (Türkçe)",
+    "url": "https://turkish-news-briefing.podigee.io/feed/mp3",
+    "group": "Podcasts",
+    "lang": "tr",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-almanya-kompakt-t-rk-e"
+  },
+  {
+    "name": "CNN Indonesia",
+    "url": "https://anchor.fm/s/4b4820d8/podcast/rss",
+    "group": "Podcasts",
+    "lang": "id",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-cnn-indonesia"
+  },
+  {
+    "name": "天下雜誌: 聽天下",
+    "url": "https://feeds.soundon.fm/podcasts/e0baca98-490d-4f44-83c9-32f8ec8eec45.xml",
+    "group": "Podcasts",
+    "lang": "zh",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-"
+  },
+  {
+    "name": "联合早报: 早报播客",
+    "url": "https://www.omnycontent.com/d/playlist/d9486183-3dd4-4ad6-aebe-a4c1008455d5/8fa6788f-9081-4133-9c2b-ac8600aaa96d/92c57b84-3f68-4ef5-992a-ac8600ae1dcc/podcast.rss",
+    "group": "Podcasts",
+    "lang": "zh",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-"
+  },
+  {
+    "name": "NHK ラジオニュース",
+    "url": "https://www.nhk.or.jp/s-media/news/podcast/list/v1/all.xml",
+    "group": "Podcasts",
+    "lang": "ja",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-nhk"
+  },
+  {
+    "name": "TBS ラジオニュース",
+    "url": "https://feeds.megaphone.fm/TBS9658464326",
+    "group": "Podcasts",
+    "lang": "ja",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-tbs"
+  },
+  {
+    "name": "10分でわかる時事・ニュース",
+    "url": "https://api.robotstart.jp/api/v1/feeds/35e3048d/get-feeds/podcast",
+    "group": "Podcasts",
+    "lang": "ja",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-10"
+  },
+  {
+    "name": "출퇴근 AB뉴스",
+    "url": "https://ab.oclocknews.com/podcast.xml",
+    "group": "Podcasts",
+    "lang": "ko",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-ab"
+  },
+  {
+    "name": "MBC: 이정민의 뉴스하이킥",
+    "url": "https://minicast.imbc.com/PodCast/pod.aspx?code=1005071100000100000",
+    "group": "Podcasts",
+    "lang": "ko",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-mbc"
+  },
+  {
+    "name": "MBC: 김종배의 시선집중",
+    "url": "https://minicast.imbc.com/PodCast/pod.aspx?code=1000674100000100000",
+    "group": "Podcasts",
+    "lang": "ko",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-mbc"
+  },
+  {
+    "name": "รอบโลก by Karuna Buakamsri",
+    "url": "https://feed.podbean.com/karunabuakamsri/feed.xml",
+    "group": "Podcasts",
+    "lang": "th",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-by-karuna-buakamsri"
+  },
+  {
+    "name": "VOV1: Tin nhanh 24h",
+    "url": "https://anchor.fm/s/86f0c04/podcast/rss",
+    "group": "Podcasts",
+    "lang": "vi",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-vov1-tin-nhanh-24h"
+  },
+  {
+    "name": "N12: אחד ביום",
+    "url": "https://www.omnycontent.com/d/playlist/2ee97a4e-8795-4260-9648-accf00a38c6a/ac2da21e-2193-4683-bcb5-accf011076ad/409bad89-c4c2-46cb-b69b-accf01152781/podcast.rss",
+    "group": "Podcasts",
+    "lang": "he",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-n12"
+  },
+  {
+    "name": "הארץ: השבוע",
+    "url": "https://www.omnycontent.com/d/playlist/397b9456-4f75-4509-acff-ac0600b4a6a4/fdef9415-eb17-45d7-85fd-ac08009235b2/4c9f1a8f-8a0e-4f10-b01f-ac08009235b7/podcast.rss",
+    "group": "Podcasts",
+    "lang": "he",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-"
+  },
+  {
+    "name": "הקרנף",
+    "url": "https://feeds.megaphone.fm/POLTD2316968013",
+    "group": "Podcasts",
+    "lang": "he",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-"
+  },
+  {
+    "name": "RFI Kiswahili: Habari RFI-Ki",
+    "url": "https://apis.rfi.fr/products/get_product/rfi_getpodcast_by_nid?token_application=975d23b8-7a07-11e8-9f62-005056a90194&program.entrepriseId=WB79415-RFI-SW-20110421",
+    "group": "Podcasts",
+    "lang": "sw",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-rfi-kiswahili-habari-rfi-ki"
+  },
+  {
+    "name": "Český rozhlas: Vinohradská 12",
+    "url": "https://api.mujrozhlas.cz/rss/podcast/ee6095c0-33ac-3526-b8bf-df233af38211.rss",
+    "group": "Podcasts",
+    "lang": "cs",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-esk-rozhlas-vinohradsk-12"
+  },
+  {
+    "name": "BBC Focus on Africa",
+    "url": "https://podcasts.files.bbci.co.uk/p00gbjvb.rss",
+    "group": "Podcasts",
+    "lang": "en",
+    "kind": "podcast",
+    "enabled": false,
+    "fallbacks": [],
+    "tags": [
+      "podcasts",
+      "podcast",
+      "world"
+    ],
+    "tardisId": "f-worldpod-bbc-focus-on-africa"
   }
 ]

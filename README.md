@@ -4,6 +4,17 @@
 
 Sister app to [Tricklenet Planetary Radio](https://github.com/ImmortalBeggar/tricklenet-planetary-radio), [Tricklenet Planetary TV](https://github.com/ImmortalBeggar/tricklenet-world-tv), and [TARDIS 4.0.6](https://github.com/ImmortalBeggar/tardis).
 
+**v1.5.0 — World podcast shelf, podcast search, Share, offline downloads, queue manager, playback modes:**
+
+- **World podcast shelf** — 60 podcast shows across 29 languages ship in the catalog (54 newly verified world shows from SBS, BBC, RFI, NHK, MBC, CBN, Sveriges Radio, Thyma, Asharq Al-Awsat and more). Every show in the library now appears in the Podcasts tab even before its episodes are cached — the old "only 2 podcasts show" bug is fixed. Tap a show to switch it on and fetch its episodes; off shows stay listed with an Off badge and episode counts.
+- **Find podcasts (world-wide directory)** — search millions of shows by name or topic via the iTunes Search API (queries US, GB and the storefront for your selected language, deduplicated), then tap **Add** to put any show on your shelf and fetch its latest episodes. You can also paste any RSS feed URL directly; added shows go into the Podcasts group and play in the same queue as your news.
+- **TARDIS-style Share** — share any story or episode with its title and link from Stations cards, the Reader toolbar, Now Playing and the Library.
+- **Offline podcast downloads** — tap the download icon on any episode (Podcasts card, Reader, Now Playing) to save the audio into app storage with a live progress ring. Downloaded episodes play first from local storage even with no network. A new **Downloads** tab in Library lists every saved episode with size, duration, save time, Play offline / Open / Queue / Delete actions and total storage used.
+- **Queue manager** — a queue sheet (from Now Playing, Library or the Now Playing desk) shows the live or persisted queue with numbered positions, the currently playing item, **move up/down**, **remove**, **clear queue** and tap-to-jump. Add to queue / Play next actions on cards and Now Playing persist the queue across restarts; adding while idle starts playback.
+- **Music-player playback modes** — the shuffle button now cycles **Serial → Repeat one → Loop → Shuffle → Serial** without leaving the page (shown on Stations, Now Playing, the mini player, Library and the queue sheet, with a description of each mode). The choice is saved and honoured by automatic advance and Next/Previous.
+- **Smarter article extraction** — readable-text extraction strips navigation, promos, related links, newsletter/subscription boilerplate and stop-word junk, keeps whole relevant paragraphs, and scores sentences by keyword relevance; podcast feed parsing only accepts audio enclosures.
+- **134 bundled feeds across 45 languages** — 74 article stations + 60 podcast shows. Doctor now reports podcast count, downloads (count/files/MB), queue size and playback mode.
+
 **v1.4.0 — World languages, Podcasts page, TARDIS-style paging, Stop and seeking:**
 
 - **World languages** — 52-language registry with a **selectable shortlist** (Settings → Languages). The shortlist drives the language chips on Stations and Podcasts; switching on a newly added language also switches on its bundled world feeds from the catalog. TTS picks the story's language automatically and falls back to the device language (logged on Doctor) when the speech engine lacks voice data.
@@ -26,18 +37,19 @@ Planetary Press is a lean-back text streamer: pick a station (a feed or a topic)
 ## Features
 
 - **Text radio playback** — reads RSS/Atom articles aloud with Android system TTS (offline when a voice pack is installed), with sentence-by-sentence progress, auto-advance, and audio-player controls: draggable scrubber, Back/Forward by sentence (1–3 sentences), rewind on Previous when more than 3 s in.
-- **Podcasts in the same queue** — audio enclosures play via Media3 ExoPlayer with pause/next/previous/stop controls, 10-second rewind/forward stepping, and a draggable seek bar; plus a dedicated Podcasts browse/search page with show filters and Play latest.
+- **Podcasts in the same queue** — audio enclosures play via Media3 ExoPlayer with pause/next/previous/stop controls, 10-second rewind/forward stepping, and a draggable seek bar; plus a dedicated Podcasts shelf (60 bundled world shows across 29 languages), world-wide podcast search and RSS add, offline episode downloads and Play latest.
 - **World languages** — 52-language registry, selectable shortlist in Settings, language chips on Stations/Podcasts, and automatic TTS voice/locale per story language with safe fallback.
 - **Low-network first** — conditional HTTP fetches (`ETag` / `If-Modified-Since` → 304), small timeouts, per-feed backoff, stale-while-revalidate (cached stories show instantly), Nano data mode (small sync).
 - **Offline story thumbnails** — optional small (max 320 px) cached images per story and in the reader masthead; Off / Wi-Fi only (default) / Always, 30 MB LRU cache, saved stories always protected.
 - **Doctor / Debug tab** — diagnostics, feed/network/TTS/cache info, feed probe, voice test, feed health with recently-resolved tracking, error-filterable recent logs, copy/share report, clear logs.
 - **Offline reading** — fetched article text is stored locally; cached stories can be listened to/read with no signal.
-- **Guaranteed starter catalog** — bundled `feeds_preload.json` with 80 feeds across 39 languages (original 44 English/Hindi/Bangla/Punjabi incl. podcasts, plus 36 verified world-language stations that ship off and auto-enable with your language shortlist), with "Restore built-in catalog".
+- **Guaranteed starter catalog** — bundled `feeds_preload.json` with 134 feeds across 45 languages (74 article stations including 36 verified world-language stations that ship off and auto-enable with your language shortlist, plus 60 podcast shows across 29 languages), with "Restore built-in catalog" and world-wide podcast search by name or RSS URL.
 - **Language-aware reading** — picks an installed TTS voice for the story's language with a 4.5 s start watchdog, a missing-voice fallback to the device language, tag/headline search and random dispatch in Stations.
 - **Stop anywhere** — Stop in the mini player and Now Playing desk fully ends playback and removes the notification.
 - **TARDIS-style paging** — every long list (Stations, Podcasts, Saved) reveals 30 items at a time with a "Show N more" footer.
 - **Reader mode** — on-demand full-article extraction (article/main/selector rules, boilerplate stripping, bytes saved and read-time telemetry), cached for offline listening.
-- **Offline exports** — share saved stories as `.txt` or `.epub`.
+- **Offline exports & sharing** — share any story with its title and link, and export saved stories as `.txt` or `.epub`.
+- **Queue & playback modes** — queue sheet with reorder/remove/jump/clear, Add to queue and Play next, and Serial / Repeat one / Loop / Shuffle modes cycled from the shuffle control.
 - **Your own feeds** — add a feed URL, import/export OPML, share a link from your browser to Planetary Press.
 - **Feed health** — last sync, last error, enable/disable, refresh per feed, remove.
 - **Saved stories** — bookmark items for later (kept when clearing cache).

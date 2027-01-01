@@ -18,8 +18,8 @@ android {
         applicationId = "com.tricklenet.press"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.4.0"
+        versionCode = 9
+        versionName = "1.5.0"
     }
 
     signingConfigs {

@@ -12,6 +12,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Semaphore
@@ -22,6 +24,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
 import java.security.MessageDigest
@@ -40,8 +43,45 @@ private val KEY_ARTICLES = stringPreferencesKey("articles")
 private val KEY_SETTINGS = stringPreferencesKey("settings")
 private val KEY_PROGRESS = stringPreferencesKey("progress")
 private val KEY_QUEUE = stringPreferencesKey("queue")
+private val KEY_DOWNLOADS = stringPreferencesKey("downloads")
 private val KEY_CATALOG_VERSION = intPreferencesKey("catalog_version")
-private const val CURRENT_CATALOG_VERSION = 3
+private const val CURRENT_CATALOG_VERSION = 4
+
+// Reader-filtering vocabulary: boilerplate that is never article prose, and common words ignored by the relevance gate.
+private val BOILERPLATE_RE = Regex(
+    "(?i)(subscribe (to|now|today)|sign up for|newsletter|all rights reserved|copyright ©|cookie (policy|settings|preferences)|" +
+        "privacy (policy|notice)|terms (of|and) (use|service)|advertisement|sponsored content|share (this|on) (page|facebook|twitter|x|whatsapp|linkedin)|" +
+        "copy link|follow us on|download (our|the) app|continue reading|read more:|related (articles|stories|content|topics|reading)|" +
+        "you (may|might) also like|recommended for you|click here|watch (the )?video|listen to (this|the) (podcast|episode)|" +
+        "leave a (comment|reply)|comments? are closed|log ?in to (comment|continue)|enable javascript|skip to (main )?content|" +
+        "back to top|most (read|popular|viewed)|trending now|accept (all )?cookies|manage (your )?consent|we use cookies|" +
+        "this (article|story|site) (was|is) (originally )?(published|updated)|get the (latest|app)|sign in to|already a subscriber|" +
+        "become a (member|subscriber)|support our journalism|donate (now|today)|follow (us|@\\w+)|share this article|" +
+        "阅读更多|点击关注|关注我们|版权所有|扫码下载|分享到|相关阅读|更多精彩|請按此|訂閱|訂閱電子報|延伸閱讀|熱門推薦|" +
+        "share on (facebook|twitter|x|linkedin|whatsapp|email|telegram)|print (this )?article|email this|share icon)"
+)
+private val STOP_WORDS = setOf(
+    "that", "this", "with", "from", "have", "will", "your", "what", "when", "were", "them", "then", "they", "there", "their",
+    "been", "being", "would", "could", "should", "about", "after", "before", "into", "over", "under", "more", "most", "some",
+    "such", "than", "also", "just", "like", "said", "says", "very", "much", "many", "each", "other", "which", "while", "where",
+    "these", "those", "here", "does", "done", "make", "made", "take", "took", "only", "even", "still", "back", "through", "between",
+    "because", "since", "until", "against", "during", "without", "within", "upon", "among", "year", "years", "time", "week",
+    "para", "como", "pero", "porque", "cuando", "donde", "entre", "sobre", "hasta", "desde", "hacia", "segun", "según", "este",
+    "esta", "esto", "estos", "estas", "tambien", "también", "poco", "mucho", "muchos", "todas", "todos", "otro", "otra",
+    "avec", "dans", "pour", "plus", "tout", "tous", "toute", "toutes", "mais", "comme", "sans", "sous", "leur", "leurs", "cette",
+    "ces", "aux", "des", "les", "une", "par", "sur", "que", "qui", "quoi", "dont", "donc", "alors", "aussi", "encore", "entre",
+    "auch", "aber", "oder", "nicht", "noch", "schon", "sehr", "mehr", "wird", "werden", "wurde", "wurden", "durch", "gegen", "ohne",
+    "nach", "beim", "vom", "zum", "zur", "über", "ueber", "eine", "einen", "einem", "einer", "eines", "diese", "dieser", "dieses",
+    "questo", "questa", "questi", "queste", "come", "anche", "dopo", "prima", "senza", "molto", "tutti", "tutte", "essere",
+    "para", "pelo", "pela", "pelos", "pelas", "como", "mais", "mas", "sem", "sobre", "entre", "depois", "antes", "todos", "todas",
+    "este", "esta", "isso", "isto", "aquele", "aquela", "muito", "muita", "sao", "são", "foi", "foram", "sera", "será",
+    "они", "когда", "этого", "этому", "свои", "своих", "было", "были", "будет", "чтобы", "также", "после", "перед", "через",
+    "только", "более", "может", "которые", "который", "которая", "которое", "которых", "этот", "эта", "это", "эти", "того",
+    "ومن", "وفي", "على", "إلى", "الى", "التي", "الذي", "هذا", "هذه", "ذلك", "تلك", "كما", "لكن", "بعد", "قبل", "حول", "خلال",
+    "حيث", "عند", "بين", "كان", "كانت", "يكون", "هناك", "أيضا", "ايضا", "فقط", "جدا", "جدة",
+    "हैं", "है", "की", "का", "के", "को", "से", "में", "पर", "यह", "वह", "और", "भी", "तो", "हो", "था", "थी", "थे", "कुछ", "कई",
+    "किया", "गया", "गई", "लिए", "साथ", "बाद", "दौरान", "बारे", "जब", "कि", "ने", "एक", "इस", "उस", "जो", "कर", "रहे", "रही", "रहा"
+)
 
 class PressRepository(private val context: Context) {
     private val client = OkHttpClient.Builder()
@@ -91,6 +131,34 @@ class PressRepository(private val context: Context) {
     val queueFlow: Flow<List<String>> = context.pressDataStore.data.map { prefs ->
         prefs[KEY_QUEUE]?.let { runCatching { JSONArray(it).let { a -> (0 until a.length()).map { i -> a.getString(i) } } }.getOrNull() } ?: emptyList()
     }
+
+    /** Episode downloads saved for offline listening, keyed by article id. */
+    val downloadsFlow: Flow<Map<String, DownloadInfo>> = context.pressDataStore.data.map { prefs ->
+        parseDownloads(prefs[KEY_DOWNLOADS])
+    }
+    private val _downloadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    /** In-flight download progress: article id → 0f..1f (negative means an error just happened). */
+    val downloadProgress: StateFlow<Map<String, Float>> = _downloadProgress
+
+    fun downloadDir(): File = File(context.filesDir, "downloads").apply { mkdirs() }
+    fun localDownloadFile(info: DownloadInfo): File? = info.file.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+
+    private fun parseDownloads(raw: String?): Map<String, DownloadInfo> = runCatching {
+        val o = JSONObject(raw ?: "{}")
+        buildMap { o.keys().forEach { k -> runCatching { put(k, o.getJSONObject(k).toDownload()) } } }
+    }.getOrDefault(emptyMap())
+
+    private suspend fun saveDownloads(map: Map<String, DownloadInfo>) = context.pressDataStore.edit { prefs ->
+        val o = JSONObject()
+        map.forEach { (k, v) -> o.put(k, v.toJson()) }
+        prefs[KEY_DOWNLOADS] = o.toString()
+    }
+
+    /** Doctor: number of downloaded episodes and the bytes they use on disk. */
+    fun downloadStats(): Pair<Int, Long> = runCatching {
+        val files = downloadDir().listFiles()?.filter { it.isFile && it.name.endsWith(".part").not() } ?: emptyList()
+        files.size to files.sumOf { it.length() }
+    }.getOrDefault(0 to 0L)
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         val prefs = context.pressDataStore.data.first()
@@ -335,7 +403,7 @@ class PressRepository(private val context: Context) {
 
     // ---- TARDIS v4.0.6 Press reader mode (rule-aware extraction + byte-savings telemetry) ----
 
-    suspend fun fetchArticleText(url: String): ArticleText? = withContext(Dispatchers.IO) {
+    suspend fun fetchArticleText(url: String, hint: String = ""): ArticleText? = withContext(Dispatchers.IO) {
         val clean = normalizeUrl(url) ?: return@withContext null
         val req = Request.Builder().url(clean)
             .header("User-Agent", "Mozilla/5.0 TARDIS-Press/4.0")
@@ -347,7 +415,7 @@ class PressRepository(private val context: Context) {
             val rawBytes = body.size.toLong()
             val charset = detectHtmlCharset(body, ctCharset)
             val doc = String(body, charset)
-            val extracted = extractReadable(doc)
+            val extracted = extractReadable(doc, hint)
             if (extracted.text.length < 80) {
                 PressLog.e("reader", "No readable text at ${clean.take(120)}")
                 return@withContext null
@@ -377,36 +445,100 @@ class PressRepository(private val context: Context) {
 
     private class Extracted(val title: String, val text: String, val rule: String)
 
-    private fun extractReadable(html: String): Extracted {
+    /**
+     * Rule-aware reader extraction with intelligent filtering:
+     * 1. strips page chrome and promotional/related/social blocks (also nested inside the article),
+     * 2. scores every candidate container ([article], [main], content selectors, whole page) and keeps the
+     *    one with the most *relevant* prose instead of blindly trusting the first [article] tag,
+     * 3. keeps paragraphs that relate to the headline (or are substantial on their own) and drops nav,
+     *    cookie, newsletter, "related articles" and link-dump noise.
+     */
+    private fun extractReadable(html: String, hint: String = ""): Extracted {
         val title = Regex("""(?is)<title[^>]*>(.*?)</title>""").find(html)?.groupValues?.get(1)
             ?.let { cleanText(it) }.orEmpty()
         var doc = html.replace(Regex("(?is)<!--.*?-->"), " ")
         doc = doc.replace(
-            Regex("""(?is)<(script|style|noscript|svg|iframe|object|embed|canvas|nav|header|footer|aside|form|figure|figcaption)[^>]*>.*?</\1>"""),
+            Regex("""(?is)<(script|style|noscript|svg|iframe|object|embed|canvas|nav|header|footer|aside|form|figure|figcaption|template|button|select)[^>]*>.*?</\1>"""),
             " "
         )
-        var rule = "generic"
-        var main = Regex("""(?is)<article\b[^>]*>(.*?)</article>""").find(doc)?.groupValues?.get(1)
-        if (main != null) rule = "article"
-        if (main == null || cleanText(main).length < 160) {
-            main = Regex("""(?is)<main\b[^>]*>(.*?)</main>""").find(doc)?.groupValues?.get(1)
-            if (main != null && cleanText(main).length >= 160) rule = "main"
+        // Drop page chrome / promos that often sit *inside* the article container.
+        doc = doc.replace(
+            Regex("""(?is)<(div|section|ul|ol|p|span)\b[^>]*(?:class|id|role|data-testid|aria-label)=["'][^"']*(?:related|share|sharing|social|promo|newsletter|sidebar|comment|breadcrumb|advert|sponsor|recommend|popular|trending|outbrain|taboola|paywall|cookie|consent|banner|subscribe|signup|sign-up|read-?more|more-stories|also-read|partner-content|widget)[^"']*["'][^>]*>.*?</\1>"""),
+            " "
+        )
+        val titleKeys = keywords(title + " " + hint)
+        val candidates = mutableListOf<Pair<String, String>>()
+        Regex("""(?is)<article\b[^>]*>(.*?)</article>""").findAll(doc).forEach { candidates.add("article" to it.groupValues[1]) }
+        Regex("""(?is)<main\b[^>]*>(.*?)</main>""").findAll(doc).forEach { candidates.add("main" to it.groupValues[1]) }
+        Regex("""(?is)<(?:div|section)\b[^>]+(?:class|id|role|itemprop)=["'][^"']*(?:article-?body|story-?body|entry-?content|post-?content|article-?content|main-?content|story-?content|article__body|rich-text|prose)["'][^>]*>(.*?)</(?:div|section)>""", RegexOption.IGNORE_CASE)
+            .findAll(doc).forEach { candidates.add("selector" to it.groupValues[1]) }
+        candidates.add("body" to doc)
+        var bestRule = "body"; var bestParas: List<String> = emptyList(); var bestScore = 0
+        for ((rule, fragment) in candidates) {
+            val paras = relevantParagraphs(fragment, titleKeys)
+            val total = paras.sumOf { it.length }
+            if (total < 140) continue
+            // Prefer semantic containers on ties, but never let a tiny first card beat the real body.
+            val score = total + if (rule == "article" || rule == "selector") 80 else if (rule == "main") 40 else 0
+            if (score > bestScore) { bestScore = score; bestRule = rule; bestParas = paras }
         }
-        if (main == null || cleanText(main).length < 160) {
-            main = Regex("""(?is)<(?:div|section)\b[^>]+(?:class|id|role)=["'][^"']*(?:article-?body|story-?body|entry-?content|post-?content|article-?content|main-?content)["'][^>]*>(.*?)</(?:div|section)>""", RegexOption.IGNORE_CASE)
-                .find(doc)?.groupValues?.get(1)
-            if (main != null) rule = "selector"
+        val text = bestParas.joinToString("\n\n").take(20_000).trim()
+        if (text.isEmpty()) {
+            // Last resort: whatever readable text exists, minus obvious boilerplate.
+            val fallback = cleanText(doc).split(Regex("\\n+")).map { it.trim() }
+                .filter { isArticleParagraph(it) }.distinct().joinToString("\n\n").take(20_000).trim()
+            return Extracted(title, fallback, "generic")
         }
-        val target = if (main != null && cleanText(main).length >= 160) main else doc
-        val clean = cleanText(target)
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.length >= 25 && !Regex("""(?i)^(subscribe|sign up|newsletter|continue reading|read more|advertisement|share this|copy link|all rights reserved|cookie|privacy policy|terms of|comments?\s*\(?\d*\)?)""").containsMatchIn(it) }
-            .distinct()
-            .joinToString("\n\n")
-            .take(20_000)
-            .trim()
-        return Extracted(title, clean, rule)
+        return Extracted(title, text, if (bestRule == "body") "generic" else bestRule)
+    }
+
+    /** Paragraphs from a candidate fragment, cleaned and relevance-gated against the headline keywords. */
+    private fun relevantParagraphs(fragment: String, titleKeys: Set<String>): List<String> {
+        val raw: List<String> = if (Regex("(?i)<p[\\s>]").containsMatchIn(fragment)) {
+            Regex("""(?is)<p\b[^>]*>(.*?)</p>""").findAll(fragment).map { cleanText(it.groupValues[1]) }.toList()
+        } else {
+            cleanText(fragment).split(Regex("\\n+"))
+        }
+        val paras = raw.map { it.replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.filter { isArticleParagraph(it) }
+        val kept = mutableListOf<String>()
+        val seen = HashSet<String>()
+        for ((i, p) in paras.withIndex()) {
+            if (!seen.add(p.lowercase().take(120))) continue
+            val keys = keywords(p)
+            val overlap = keys.count { it in titleKeys }
+            val substantial = keys.size >= 22 || p.length >= 220
+            // The lede can be general, but later paragraphs must connect to the story or stand on their own.
+            if (i >= 2 && overlap == 0 && !substantial) continue
+            if (kept.isNotEmpty() && overlap == 0 && keys.size < 6) continue
+            kept.add(p)
+            if (kept.size >= 60) break
+        }
+        // Never let the relevance gate empty a real article page: fall back to the first clean paragraphs.
+        return if (kept.sumOf { it.length } >= 140) kept else paras.take(6)
+    }
+
+    private fun isArticleParagraph(p: String): Boolean {
+        if (p.length < 45 || p.length > 4000) return false
+        if (p.length < 80 && p.count { it == '.' } == 0) return false
+        if (BOILERPLATE_RE.containsMatchIn(p)) return false
+        if (p.count { it == '|' } >= 2 || '»' in p) return false
+        val letters = p.count { it.isLetter() }
+        if (letters < p.length * 0.45) return false
+        return true
+    }
+
+    /** Lightweight keyword set: words of 4+ letters minus stopwords, plus CJK bigrams (no spaces in CJK). */
+    private fun keywords(text: String): Set<String> {
+        val out = HashSet<String>()
+        for (m in Regex("[\\p{L}\\p{N}']+").findAll(text.lowercase())) {
+            val w = m.value
+            if (w.length >= 4 && w.length <= 24 && w !in STOP_WORDS && w.any { it.isLetter() }) out.add(w)
+        }
+        for (m in Regex("[\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af]{2,}").findAll(text)) {
+            val s = m.value
+            for (i in 0 until s.length - 1) out.add(s.substring(i, i + 2))
+        }
+        return out
     }
 
     suspend fun saveArticleText(articleId: String, result: ArticleText): Boolean = withContext(Dispatchers.IO) {
@@ -688,6 +820,9 @@ class PressRepository(private val context: Context) {
             val audio = attrInTag(b, "enclosure", "url", """type=["']?audio""")
                 ?: Regex("""<enclosure[^>]+url=["']([^"']+\.(?:mp3|m4a|aac|ogg|opus)(?:\?[^"']*)?)["']""", RegexOption.IGNORE_CASE).find(b)?.groupValues?.get(1)
                 ?: if (isAtom) attrInTag(b, "link", "href", """rel=["']?enclosure["']?""") else null
+            val podcastFeed = feed.kind == FeedKind.PODCAST || feed.group.equals("Podcasts", true) || feed.tags.any { it.equals("podcasts", true) }
+            // Podcast feeds sometimes carry text-only announcements; only real episodes belong in the show list.
+            if (podcastFeed && audio.isNullOrBlank()) continue
             val duration = parseDuration(tagText(b, "itunes:duration").ifBlank { null })
             val image = extractImageUrl(b, rawHtml)
             val id = stableId(feed.url, guid)
@@ -775,15 +910,29 @@ class PressRepository(private val context: Context) {
         .replace(Regex("&#(\\d+);")) { runCatching { it.groupValues[1].toInt().toChar().toString() }.getOrDefault(it.value) }
         .trim()
 
+    /**
+     * Build the spoken/displayed body for an item from its feed description. Feed descriptions are noisy
+     * (promos, "read more", links, cross-sells), so paragraphs are cleaned and relevance-gated against
+     * the headline; when nothing survives, the summary is used as a short fallback rather than garbage.
+     */
     private fun buildArticleText(title: String, body: String, summary: String): String {
         val main = body.ifBlank { summary }.trim()
-        val cleaned = main
+        val stripped = main
+            .replace(Regex("(?i)continue reading.*?(\\n|$)"), " ")
+            .replace(Regex("(?i)(read|learn) more\\s*[:\\-–—]?.*?(\\n|$)"), " ")
+            .replace(Regex("(?i)subscribe (to|now|today|for).*?(\\n|$)"), " ")
+            .replace(Regex("(?i)the post .{0,120} appeared first on .*"), " ")
             .replace(Regex("https?://\\S+"), " ")
-            .replace(Regex("(?i)continue reading.*$"), " ")
-            .replace(Regex("(?i)read more.*$"), " ")
-            .replace(Regex("(?i)subscribe to.*$"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        val titleKeys = keywords(title)
+        val paras = stripped.split(Regex("\\n+")).map { it.replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }
+        val kept = paras.filter { p ->
+            !BOILERPLATE_RE.containsMatchIn(p) && p.length >= 20 && (keywords(p).any { it in titleKeys } || paras.size == 1)
+        }
+        var cleaned = kept.joinToString(" ").trim()
+        if (cleaned.length < 60) {
+            cleaned = summary.replace(Regex("https?://\\S+"), " ").replace(Regex("\\s+"), " ").trim().take(420)
+        }
+        if (cleaned.isNotEmpty() && BOILERPLATE_RE.containsMatchIn(cleaned) && cleaned.length < 140) cleaned = ""
         val lead = title.trim().removeSuffix(".")
         return if (cleaned.isBlank()) lead + "." else "$lead. $cleaned".take(6000)
     }
@@ -892,6 +1041,165 @@ class PressRepository(private val context: Context) {
     private suspend fun removeArticlesForFeed(feedId: String) = context.pressDataStore.edit { prefs ->
         val list = parseArticles(prefs[KEY_ARTICLES] ?: "[]").filterNot { it.feedId == feedId }
         prefs[KEY_ARTICLES] = JSONArray(list.map { it.toJson() }).toString()
+    }
+
+    /**
+     * World podcast discovery through the iTunes Search API. Queries a few storefronts (US, GB and the
+     * storefront matching the user's language) in parallel and de-duplicates by feed URL, so a search
+     * for "noticias" or "ニュース" finds shows regardless of which country's catalogue they live in.
+     */
+    suspend fun searchPodcasts(query: String, lang: String = "en"): List<PodcastHit> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext emptyList()
+        val countries = linkedSetOf("US", "GB", countryForLang(lang))
+        val encoded = java.net.URLEncoder.encode(q, "UTF-8")
+        val results = countries.map { cc ->
+            async {
+                runCatching {
+                    val url = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=25&country=$cc&term=$encoded"
+                    val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 TARDIS-Press/5.0").build()
+                    client.newCall(req).execute().use { r ->
+                        if (!r.isSuccessful) return@runCatching emptyList<PodcastHit>()
+                        val body = r.body?.string().orEmpty()
+                        val arr = JSONObject(body).optJSONArray("results") ?: return@runCatching emptyList<PodcastHit>()
+                        (0 until arr.length()).mapNotNull { i ->
+                            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                            val feed = o.optString("feedUrl").trim()
+                            if (feed.isBlank()) return@mapNotNull null
+                            PodcastHit(
+                                name = o.optString("collectionName").ifBlank { o.optString("trackName") }.trim(),
+                                artist = o.optString("artistName").trim(),
+                                feedUrl = feed,
+                                genre = o.optString("primaryGenreName").trim(),
+                                artworkUrl = o.optString("artworkUrl600").ifBlank { o.optString("artworkUrl100") }.trim(),
+                                episodes = o.optInt("trackCount", 0),
+                                country = o.optString("country").ifBlank { cc },
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+        }.awaitAll().flatten()
+        results.distinctBy { it.feedUrl.lowercase() }.take(30)
+    }
+
+    private fun countryForLang(lang: String): String = when (lang.lowercase()) {
+        "hi", "ur", "ta", "te", "gu", "ml", "pa", "bn", "mr", "kn" -> "IN"
+        "zh", "yue" -> "TW"
+        "ja" -> "JP"
+        "ko" -> "KR"
+        "de" -> "DE"
+        "fr" -> "FR"
+        "es" -> "ES"
+        "pt" -> "BR"
+        "it" -> "IT"
+        "nl" -> "NL"
+        "sv" -> "SE"
+        "pl" -> "PL"
+        "tr" -> "TR"
+        "id" -> "ID"
+        "vi" -> "VN"
+        "th" -> "TH"
+        "he" -> "IL"
+        "ar" -> "SA"
+        "fa" -> "IR"
+        "ru" -> "RU"
+        "uk" -> "UA"
+        "cs" -> "CZ"
+        "el" -> "GR"
+        "da" -> "DK"
+        "no", "nb" -> "NO"
+        "fi" -> "FI"
+        "hu" -> "HU"
+        "ro" -> "RO"
+        "ca" -> "ES"
+        "sw" -> "KE"
+        "en" -> "US"
+        else -> "US"
+    }
+
+    /**
+     * Streams a podcast episode's audio to app-private storage for offline listening, reporting 0..1
+     * progress through [downloadProgress]. Writes to a `.part` file first so an interrupted download
+     * never looks complete. Returns the saved [DownloadInfo], or null on failure.
+     */
+    suspend fun downloadEpisode(article: Article): DownloadInfo? = withContext(Dispatchers.IO) {
+        val url = article.audioUrl?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val id = article.id
+        _downloadProgress.value = _downloadProgress.value + (id to 0f)
+        val tmp = File(downloadDir(), "$id.part")
+        val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 TARDIS-Press/5.0").build()
+        try {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body ?: return@use null
+                val total = body.contentLength().takeIf { it > 0 } ?: 0L
+                val ct = resp.header("Content-Type").orEmpty().lowercase()
+                val ext = guessAudioExt(url, ct)
+                val out = File(downloadDir(), "$id.$ext")
+                tmp.outputStream().buffered().use { os ->
+                    body.byteStream().use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = 0L
+                        var lastPct = -1
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            os.write(buf, 0, n); done += n
+                            val pct = if (total > 0) ((done * 100) / total).toInt() else -1
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                _downloadProgress.value = _downloadProgress.value + (id to if (total > 0) (done.toFloat() / total) else 0.5f)
+                            }
+                        }
+                    }
+                }
+                if (out.exists()) out.delete()
+                if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
+                val info = DownloadInfo(
+                    articleId = id, file = out.absolutePath, bytes = out.length(), downloadedAt = System.currentTimeMillis(),
+                    url = url, title = article.title, feedName = article.feedName, durationSec = article.durationSec,
+                )
+                val cur = downloadsFlow.first().toMutableMap()
+                cur[id] = info
+                saveDownloads(cur)
+                PressLog.i("downloads", "Downloaded ${article.title.take(60)} (${out.length() / 1024} KB) → ${out.name}")
+                info
+            }
+        } catch (e: Exception) {
+            runCatching { tmp.delete() }
+            PressLog.i("downloads", "Download failed: ${e.message}")
+            null
+        } finally {
+            _downloadProgress.value = _downloadProgress.value - id
+        }
+    }
+
+    private fun guessAudioExt(url: String, contentType: String): String {
+        val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().lowercase()
+        val byPath = when {
+            path.endsWith(".m4a") -> "m4a"; path.endsWith(".aac") -> "aac"; path.endsWith(".ogg") -> "ogg"
+            path.endsWith(".opus") -> "opus"; path.endsWith(".wav") -> "wav"; path.endsWith(".mp3") -> "mp3"; else -> null
+        }
+        if (byPath != null) return byPath
+        return when {
+            "mp4" in contentType || "m4a" in contentType -> "m4a"
+            "aac" in contentType -> "aac"
+            "ogg" in contentType -> "ogg"
+            "opus" in contentType -> "opus"
+            "wav" in contentType -> "wav"
+            else -> "mp3"
+        }
+    }
+
+    /** Removes a downloaded episode from disk and from the offline index. */
+    suspend fun deleteDownload(articleId: String) = withContext(Dispatchers.IO) {
+        val cur = downloadsFlow.first()
+        cur[articleId]?.file?.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
+        runCatching { File(downloadDir(), "$articleId.part").delete() }
+        val next = cur - articleId
+        saveDownloads(next)
+        PressLog.i("downloads", "Removed download $articleId")
     }
 
     suspend fun clearCache() = withContext(Dispatchers.IO) {

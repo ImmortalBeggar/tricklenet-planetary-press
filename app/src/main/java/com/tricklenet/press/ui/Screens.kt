@@ -38,7 +38,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -47,8 +50,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -56,21 +62,30 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -99,6 +114,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +122,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -118,14 +135,19 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.tricklenet.press.data.Article
 import com.tricklenet.press.data.DataMode
+import com.tricklenet.press.data.DownloadInfo
 import com.tricklenet.press.data.Feed
 import com.tricklenet.press.data.FeedKind
+import com.tricklenet.press.data.PlaybackMode
+import com.tricklenet.press.data.PodcastHit
 import com.tricklenet.press.data.PressLanguages
 import com.tricklenet.press.data.PressRepository
 import com.tricklenet.press.data.PressSettings
 import com.tricklenet.press.data.ThemeMode
 import com.tricklenet.press.data.ThumbnailMode
 import com.tricklenet.press.player.NowPlaying
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.tricklenet.press.ui.theme.Accent
 import com.tricklenet.press.ui.theme.AccentSoft
 import com.tricklenet.press.ui.theme.Bg
@@ -266,6 +288,29 @@ fun MiniSeekBar(fraction: Float, enabled: Boolean, onSeek: (Float) -> Unit) {
     }
 }
 
+/** Extra per-story actions shared by every list (share, offline download, queue). */
+data class StoryActions(
+    val onShare: (Article) -> Unit = {},
+    val onDownload: (Article) -> Unit = {},
+    val onDeleteDownload: (Article) -> Unit = {},
+    val onAddToQueue: (Article) -> Unit = {},
+    val onPlayNext: (Article) -> Unit = {},
+)
+
+fun playbackModeIcon(mode: PlaybackMode): ImageVector = when (mode) {
+    PlaybackMode.SERIAL -> Icons.Rounded.PlaylistPlay
+    PlaybackMode.REPEAT_ONE -> Icons.Rounded.RepeatOne
+    PlaybackMode.REPEAT_ALL -> Icons.Rounded.Repeat
+    PlaybackMode.SHUFFLE -> Icons.Rounded.Shuffle
+}
+
+fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L * 1024L -> "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
+    bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> "%.0f KB".format(bytes / 1024.0)
+    else -> "$bytes B"
+}
+
 @Composable
 fun NowPlayingMini(
     np: NowPlaying,
@@ -275,6 +320,7 @@ fun NowPlayingMini(
     onStop: () -> Unit = {},
     onSeekSentence: (Int) -> Unit = {},
     onSeekPodcast: (Long) -> Unit = {},
+    onCycleMode: () -> Unit = {},
 ) {
     val a = np.article ?: return
     val miniInteraction = remember { MutableInteractionSource() }
@@ -310,9 +356,12 @@ fun NowPlayingMini(
                     }
                     Text(sub, color = InkMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                IconButton(onClick = onCycleMode, modifier = Modifier.size(36.dp)) {
+                    Icon(playbackModeIcon(np.mode), "Playback mode: ${np.mode.label}", tint = if (np.mode == PlaybackMode.SERIAL) InkMuted else Accent, modifier = Modifier.size(19.dp))
+                }
                 IconButton(onClick = onToggle) { Icon(if (np.speaking) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/Pause", tint = Accent) }
-                IconButton(onClick = onNext) { Icon(Icons.Rounded.SkipNext, "Next", tint = InkDim) }
-                IconButton(onClick = onStop) { Icon(Icons.Rounded.Stop, "Stop", tint = InkDim) }
+                IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.SkipNext, "Next", tint = InkDim) }
+                IconButton(onClick = onStop, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Stop, "Stop", tint = InkDim, modifier = Modifier.size(19.dp)) }
             }
         }
     }
@@ -383,9 +432,13 @@ fun StationsTab(
     articles: List<Article>, feeds: List<Feed>,
     repo: PressRepository, settings: PressSettings,
     refreshBusy: Boolean, refreshMsg: String?,
-    onRefresh: () -> Unit, onPlayStation: () -> Unit, onRandom: () -> Unit,
+    onRefresh: () -> Unit, onPlayStation: () -> Unit, onCycleMode: () -> Unit,
+    mode: PlaybackMode = PlaybackMode.SERIAL,
     onOpen: (Article) -> Unit, onPlay: (Article) -> Unit, onSave: (Article) -> Unit,
     onOpenPodcasts: () -> Unit,
+    actions: StoryActions = StoryActions(),
+    downloads: Map<String, DownloadInfo> = emptyMap(),
+    downloadProgress: Map<String, Float> = emptyMap(),
 ) {
     var visibleCount by remember { mutableIntStateOf(PAGE_SIZE) }
     LaunchedEffect(selectedGroup, selectedLang, query) { visibleCount = PAGE_SIZE }
@@ -427,10 +480,22 @@ fun StationsTab(
                     )
                     Spacer(Modifier.height(8.dp))
                     LanguageChipRow(languages = languages, selectedLang = selectedLang, onSelectLang = onSelectLang)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
-                        Text("Shortlist in Settings → Languages", color = InkMuted, style = MaterialTheme.typography.labelSmall)
-                        IconButton(onClick = onRandom) { Icon(Icons.Rounded.Shuffle, "Random dispatch", tint = Accent) }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onCycleMode,
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (mode == PlaybackMode.SERIAL) Line else Accent.copy(alpha = 0.55f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(playbackModeIcon(mode), null, tint = if (mode == PlaybackMode.SERIAL) InkDim else Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Mode: ${mode.label}", color = if (mode == PlaybackMode.SERIAL) InkDim else Accent, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(mode.description, color = InkMuted, style = MaterialTheme.typography.labelSmall)
+                            Text("Shortlist in Settings → Languages", color = InkMuted, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                     AnimatedVisibility(visible = refreshMsg != null) {
                         Text(refreshMsg ?: "", color = InkMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
@@ -461,7 +526,13 @@ fun StationsTab(
             }
         } else {
             items(articles.take(visibleCount), key = { it.id }) { article ->
-                ArticleCard(article = article, feed = feedById[article.feedId], repo = repo, settings = settings, onOpen = { onOpen(article) }, onPlay = { onPlay(article) }, onSave = { onSave(article) })
+                ArticleCard(
+                    article = article, feed = feedById[article.feedId], repo = repo, settings = settings,
+                    onOpen = { onOpen(article) }, onPlay = { onPlay(article) }, onSave = { onSave(article) },
+                    download = downloads[article.id], downloadProgress = downloadProgress[article.id],
+                    onDownload = { actions.onDownload(article) }, onDeleteDownload = { actions.onDeleteDownload(article) },
+                    onShare = { actions.onShare(article) }, onAddToQueue = { actions.onAddToQueue(article) },
+                )
             }
             item { LoadMoreRow(shown = visibleCount, total = articles.size, unit = "stories") { visibleCount = (visibleCount + PAGE_SIZE).coerceAtMost(articles.size) } }
         }
@@ -471,6 +542,11 @@ fun StationsTab(
 /**
  * Separate Podcasts browse/search page: shows episodes from podcast feeds and audio-enclosure articles,
  * with its own search box, language chips, show filter, "Play latest" and incremental "Show more" paging.
+ */
+/**
+ * Podcast shelf: every podcast show in the library (bundled world shows + custom feeds) is listed even
+ * before its episodes are cached, with one-tap switch-on/sync, world-wide show search (iTunes directory),
+ * direct RSS add, episode search, language chips, "Play latest" and incremental "Show more" paging.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -482,14 +558,25 @@ fun PodcastsTab(
     onRefresh: () -> Unit, onOpenNews: () -> Unit,
     onPlay: (Article, List<Article>) -> Unit, onPlayAll: (List<Article>) -> Unit,
     onOpen: (Article) -> Unit, onSave: (Article) -> Unit,
+    onRefreshFeed: (Feed) -> Unit = {},
+    actions: StoryActions = StoryActions(),
+    downloads: Map<String, DownloadInfo> = emptyMap(),
+    downloadProgress: Map<String, Float> = emptyMap(),
 ) {
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var selectedShow by remember { mutableStateOf("All shows") }
     var visibleCount by remember { mutableIntStateOf(PAGE_SIZE) }
+    var showSearch by remember { mutableStateOf(false) }
+    var shelfMsg by remember { mutableStateOf<String?>(null) }
+    var busyFeedId by remember { mutableStateOf<String?>(null) }
     val feedById = remember(feeds) { feeds.associateBy { it.id } }
-    val podcastFeedIds = remember(feeds, allArticles) {
-        feeds.filter { f -> f.kind == FeedKind.PODCAST || f.group.equals("Podcasts", true) || allArticles.any { it.feedId == f.id && !it.audioUrl.isNullOrBlank() } }
-            .map { it.id }.toSet()
+    val podcastFeeds = remember(feeds, allArticles) {
+        feeds.filter { f -> f.kind == FeedKind.PODCAST || f.group.equals("Podcasts", true) || f.group.equals("My podcasts", true) || allArticles.any { it.feedId == f.id && !it.audioUrl.isNullOrBlank() } }
+    }
+    val podcastFeedIds = remember(podcastFeeds) { podcastFeeds.map { it.id }.toSet() }
+    val episodeCounts = remember(allArticles, podcastFeeds) {
+        allArticles.filter { a -> a.feedId in podcastFeedIds && !a.audioUrl.isNullOrBlank() }.groupingBy { it.feedId }.eachCount()
     }
     val q = query.trim().lowercase()
     val podcasts = allArticles.filter { a ->
@@ -500,11 +587,30 @@ fun PodcastsTab(
         val searchOk = q.isBlank() || listOf(a.title, a.summary, a.feedName, a.author).any { it.contains(q, true) } || (f?.tags?.any { it.contains(q, true) } == true)
         isPodcast && langOk && showOk && searchOk
     }.sortedByDescending { if (it.published > 0) it.published else it.fetchedAt }
-    val shows = remember(feeds, allArticles, podcastFeedIds) {
-        feeds.filter { it.id in podcastFeedIds && allArticles.any { a -> a.feedId == it.id } }.map { it.name }.distinct()
+    val shelfFeeds = remember(podcastFeeds, selectedLang, episodeCounts, feeds) {
+        podcastFeeds.filter { selectedLang == "ALL" || it.lang.equals(selectedLang, true) }
+            .sortedWith(compareByDescending<Feed> { it.enabled }.thenByDescending { episodeCounts[it.id] ?: 0 }.thenBy { it.name })
     }
+    val showNames = remember(shelfFeeds) { shelfFeeds.map { it.name }.distinct() }
     LaunchedEffect(selectedLang, selectedShow, query) { visibleCount = PAGE_SIZE }
-    LaunchedEffect(shows) { if (selectedShow != "All shows" && selectedShow !in shows) selectedShow = "All shows" }
+    LaunchedEffect(showNames) { if (selectedShow != "All shows" && selectedShow !in showNames) selectedShow = "All shows" }
+
+    fun enableAndSync(feed: Feed) {
+        if (busyFeedId != null) return
+        busyFeedId = feed.id
+        shelfMsg = "Switching on ${feed.name} and fetching episodes…"
+        scope.launch {
+            if (!feed.enabled) runCatching { repo.toggleFeed(feed.id, true) }
+            val r = runCatching { repo.refreshFeed(feed.id, true) }.getOrNull()
+            busyFeedId = null
+            shelfMsg = when {
+                r == null -> "Could not fetch ${feed.name}: network error"
+                r.ok > 0 && r.added > 0 -> "${feed.name}: ${r.added} episode(s) fetched"
+                r.ok > 0 -> "${feed.name} updated"
+                else -> "Could not fetch ${feed.name}: ${r.message ?: "network error"}"
+            }
+        }
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -516,7 +622,7 @@ fun PodcastsTab(
                             Spacer(Modifier.height(4.dp))
                             Text("Podcast shelf", style = MaterialTheme.typography.headlineLarge, color = Ink)
                             Spacer(Modifier.height(4.dp))
-                            Text("Browse, search and listen to shows in the same queue as your news.", style = MaterialTheme.typography.bodyMedium, color = InkDim)
+                            Text("World shows in the same queue as your news. Switch a show on, or search the world's podcast directory.", style = MaterialTheme.typography.bodyMedium, color = InkDim)
                         }
                         IconButton(onClick = onRefresh, enabled = !refreshBusy) {
                             if (refreshBusy) CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
@@ -525,6 +631,28 @@ fun PodcastsTab(
                     }
                     Spacer(Modifier.height(12.dp))
                     BrowseModeChips(podcastsSelected = true, onSelectNews = onOpenNews, onSelectPodcasts = {})
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { showSearch = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1206)),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.Public, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Find podcasts", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { if (podcasts.isNotEmpty()) onPlayAll(podcasts) },
+                            enabled = podcasts.isNotEmpty(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Accent.copy(alpha = 0.5f)),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Play latest")
+                        }
+                        OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+                            Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp), tint = InkDim); Spacer(Modifier.width(6.dp)); Text("Sync feeds", color = InkDim)
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
@@ -534,31 +662,78 @@ fun PodcastsTab(
                     )
                     Spacer(Modifier.height(8.dp))
                     LanguageChipRow(languages = languages, selectedLang = selectedLang, onSelectLang = onSelectLang)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            onClick = { if (podcasts.isNotEmpty()) onPlayAll(podcasts) },
-                            enabled = podcasts.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1206)),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Play latest", fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
-                            Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp), tint = InkDim); Spacer(Modifier.width(6.dp)); Text("Sync feeds", color = InkDim)
-                        }
-                    }
-                    AnimatedVisibility(visible = refreshMsg != null) {
-                        Text(refreshMsg ?: "", color = InkMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                    if (shelfMsg != null || refreshMsg != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(shelfMsg ?: refreshMsg ?: "", color = InkMuted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
-        if (shows.isNotEmpty()) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Podcast shows", style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
+                    Text("${shelfFeeds.size} shows · ${shelfFeeds.count { it.enabled }} on", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                }
+                Spacer(Modifier.height(6.dp))
+                if (shelfFeeds.isEmpty()) {
+                    Text("No podcast shows for this language filter. Tap Find podcasts to search the world's directory.", color = InkMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                } else {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shelfFeeds.forEach { f ->
+                            val enabled = f.enabled
+                            val count = episodeCounts[f.id] ?: 0
+                            val busy = busyFeedId == f.id
+                            val selected = selectedShow == f.name
+                            val cardInteraction = remember(f.id) { MutableInteractionSource() }
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = if (selected) AccentSoft else Card2),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.width(172.dp).pressFeedback(cardInteraction, 0.97f).clickable(interactionSource = cardInteraction, indication = LocalIndication.current) {
+                                    if (!enabled) enableAndSync(f) else selectedShow = if (selected) "All shows" else f.name
+                                },
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Podcasts, null, tint = if (enabled) Accent else InkMuted, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(PressLanguages.chipLabel(f.lang), style = MaterialTheme.typography.labelSmall, color = if (enabled) Accent else InkMuted)
+                                        Spacer(Modifier.weight(1f))
+                                        when {
+                                            busy -> CircularProgressIndicator(Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+                                            f.lastError != null -> Icon(Icons.Rounded.ErrorOutline, "Sync issue", tint = Danger, modifier = Modifier.size(15.dp))
+                                            enabled -> Icon(Icons.Rounded.CheckCircle, "On", tint = Good, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(f.name, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        when {
+                                            busy -> "Fetching episodes…"
+                                            !enabled && count > 0 -> "$count episode(s) · Off · tap to switch on"
+                                            !enabled -> "Off · tap to switch on"
+                                            count > 0 -> "$count episode(s) cached"
+                                            f.lastError != null -> "Issue: ${f.lastError}"
+                                            else -> "On · tap Sync feeds to fetch"
+                                        },
+                                        color = if (enabled && f.lastError != null && !busy) Danger else InkMuted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showNames.isNotEmpty()) {
             item {
                 Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (listOf("All shows") + shows).forEach { show ->
+                        (listOf("All shows") + showNames).forEach { show ->
                             val selected = show == selectedShow
                             FilterChip(
                                 selected = selected, onClick = { selectedShow = show },
@@ -575,18 +750,161 @@ fun PodcastsTab(
         if (podcasts.isEmpty()) {
             item {
                 EmptyCard(
-                    "No podcast episodes yet",
-                    if (q.isNotBlank() || selectedShow != "All shows" || selectedLang != "ALL") "No episodes match this search/filter. Try All shows or All languages."
-                    else "Sync your podcast feeds, or add a podcast RSS URL from Library → Feeds → Add. Episodes with audio play as podcasts; text-only show notes are read aloud with TTS. Built-in podcast feeds are in English."
+                    "No podcast episodes cached yet",
+                    if (q.isNotBlank() || selectedShow != "All shows" || selectedLang != "ALL") "No episodes match this search/filter. Try All shows or All languages — or switch on more shows above."
+                    else "Tap a show above to switch it on and fetch its episodes, or tap Find podcasts to search the world's directory and add any show by name or RSS URL."
                 )
             }
         } else {
             items(podcasts.take(visibleCount), key = { it.id }) { article ->
-                ArticleCard(article = article, feed = feedById[article.feedId], repo = repo, settings = settings, onOpen = { onOpen(article) }, onPlay = { onPlay(article, podcasts) }, onSave = { onSave(article) })
+                ArticleCard(
+                    article = article, feed = feedById[article.feedId], repo = repo, settings = settings,
+                    onOpen = { onOpen(article) }, onPlay = { onPlay(article, podcasts) }, onSave = { onSave(article) },
+                    download = downloads[article.id], downloadProgress = downloadProgress[article.id],
+                    onDownload = { actions.onDownload(article) }, onDeleteDownload = { actions.onDeleteDownload(article) },
+                    onShare = { actions.onShare(article) }, onAddToQueue = { actions.onAddToQueue(article) },
+                )
             }
             item { LoadMoreRow(shown = visibleCount, total = podcasts.size, unit = "episodes") { visibleCount = (visibleCount + PAGE_SIZE).coerceAtMost(podcasts.size) } }
         }
     }
+    if (showSearch) {
+        PodcastSearchDialog(
+            repo = repo,
+            initialLang = selectedLang,
+            onDismiss = { showSearch = false },
+            onAdded = { m -> shelfMsg = m },
+        )
+    }
+}
+
+/**
+ * World-wide podcast show search backed by the iTunes Search API, with a direct RSS URL field.
+ * Adding a show creates a PODCAST feed in the "Podcasts" group, refreshes it once and closes nothing —
+ * users can add several shows in one visit.
+ */
+@Composable
+fun PodcastSearchDialog(
+    repo: PressRepository,
+    initialLang: String,
+    onDismiss: () -> Unit,
+    onAdded: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var q by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<List<PodcastHit>?>(null) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val lang = if (initialLang == "ALL") "en" else initialLang
+    val addedUrls = remember { mutableSetOf<String>() }
+
+    fun addFeed(name: String, feedUrl: String, key: String) {
+        if (adding != null) return
+        adding = key
+        msg = null
+        scope.launch {
+            val ok = runCatching { repo.addFeed(name, feedUrl, FeedKind.PODCAST, "Podcasts") }.getOrDefault(false)
+            if (!ok) {
+                adding = null
+                msg = "Already in your library, or that URL is not a valid feed address."
+                return@launch
+            }
+            addedUrls.add(key)
+            val norm = repo.normalizeUrl(feedUrl)
+            val feed = runCatching { repo.feedsFlow.first().firstOrNull { it.url == norm } }.getOrNull()
+            val text = if (feed != null) {
+                val r = runCatching { repo.refreshFeed(feed.id, true) }.getOrNull()
+                when {
+                    r == null -> "Added ${feed.name} — sync it from the shelf"
+                    r.ok > 0 -> "Added ${feed.name} · ${r.added} episode(s) fetched"
+                    else -> "Added ${feed.name}, but fetching failed: ${r.message ?: "network error"}"
+                }
+            } else "Added."
+            adding = null
+            msg = text
+            onAdded(text)
+        }
+    }
+    fun runSearch() {
+        val term = q.trim()
+        if (term.length < 2) { msg = "Type at least 2 letters to search shows."; return }
+        if (searching) return
+        searching = true; msg = null
+        scope.launch {
+            val res = runCatching { repo.searchPodcasts(term, lang) }.getOrElse { emptyList() }
+            results = res
+            searching = false
+            if (res.isEmpty()) msg = "No shows found for \"$term\". Check your connection, try another spelling, or paste the show's RSS URL above."
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardBg,
+        title = { Text("Find podcasts", color = Ink) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                Text("Search the world's podcast directory by show name or topic, then add any show to your shelf. Results prefer ${PressLanguages.englishName(lang)} (the language chip selected on the Podcasts page).", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = q, onValueChange = { q = it },
+                        label = { Text("Show name or topic") }, singleLine = true,
+                        modifier = Modifier.weight(1f), colors = fieldColors(),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+                    )
+                    Button(
+                        onClick = { runSearch() }, enabled = !searching,
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1206)),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        if (searching) CircularProgressIndicator(Modifier.size(16.dp), color = Color(0xFF1A1206), strokeWidth = 2.dp)
+                        else Text("Search", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("…or paste an RSS feed URL") }, singleLine = true, modifier = Modifier.weight(1f), colors = fieldColors())
+                    OutlinedButton(onClick = { addFeed("", url, "url:${url.trim()}") }, enabled = url.isNotBlank() && adding == null, shape = RoundedCornerShape(12.dp)) {
+                        if (adding == "url:${url.trim()}") CircularProgressIndicator(Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+                        else Text("Add URL", color = Ink)
+                    }
+                }
+                if (msg != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(msg ?: "", color = InkDim, style = MaterialTheme.typography.bodySmall)
+                }
+                val res = results
+                if (res != null && res.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("${res.size} SHOWS FOUND", style = MaterialTheme.typography.labelSmall, color = Accent, letterSpacing = 1.sp)
+                    res.forEach { hit ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(hit.name.ifBlank { hit.feedUrl }, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val meta = listOf(hit.artist, hit.genre, if (hit.episodes > 0) "${hit.episodes} eps" else "", hit.country).filter { it.isNotBlank() }.joinToString(" · ")
+                                if (meta.isNotBlank()) Text(meta, color = InkMuted, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            val key = hit.feedUrl
+                            val done = key in addedUrls
+                            TextButton(onClick = { addFeed(hit.name, hit.feedUrl, key) }, enabled = adding == null && !done, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                                when {
+                                    adding == key -> CircularProgressIndicator(Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
+                                    done -> Text("Added ✓", color = Good, style = MaterialTheme.typography.labelMedium)
+                                    else -> Text("Add", color = Accent, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = Line)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = Accent) } },
+    )
 }
 
 @Composable
@@ -641,7 +959,16 @@ fun StoryThumbnail(
 }
 
 @Composable
-fun ArticleCard(article: Article, feed: Feed?, repo: PressRepository, settings: PressSettings, onOpen: () -> Unit, onPlay: () -> Unit, onSave: () -> Unit) {
+fun ArticleCard(
+    article: Article, feed: Feed?, repo: PressRepository, settings: PressSettings,
+    onOpen: () -> Unit, onPlay: () -> Unit, onSave: () -> Unit,
+    download: DownloadInfo? = null,
+    downloadProgress: Float? = null,
+    onDownload: () -> Unit = {},
+    onDeleteDownload: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
+) {
     val showThumb = settings.thumbnailMode != ThumbnailMode.OFF && !article.imageUrl.isNullOrBlank()
     val cardInteraction = remember { MutableInteractionSource() }
     Card(
@@ -668,35 +995,52 @@ fun ArticleCard(article: Article, feed: Feed?, repo: PressRepository, settings: 
                         Text(timeAgo(article.published.takeIf { it > 0 } ?: article.fetchedAt), style = MaterialTheme.typography.labelSmall, color = InkMuted)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(article.title, style = if (showThumb) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = if (article.listened) InkDim else Ink, maxLines = if (showThumb) 3 else 3, overflow = TextOverflow.Ellipsis)
+                    Text(article.title, style = if (showThumb) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = if (article.listened) InkDim else Ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (article.summary.isNotBlank()) {
                         Spacer(Modifier.height(5.dp))
                         Text(article.summary, style = MaterialTheme.typography.bodySmall, color = InkDim, maxLines = if (showThumb) 2 else 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            if (article.listened || article.fullTextFetched) {
+            if (article.listened || article.fullTextFetched || download != null || article.durationSec > 0) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (article.listened) StatusPill("Listened", Good)
                     if (article.fullTextFetched) StatusPill("Full article saved", Accent)
+                    if (download != null) StatusPill("Offline", Good)
+                    if (article.durationSec > 0) Text(formatMs(article.durationSec * 1000L), style = MaterialTheme.typography.labelSmall, color = InkMuted)
                 }
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = if (article.listened) Card2 else AccentSoft, contentColor = Accent), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), shape = RoundedCornerShape(12.dp)) {
+                Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = if (article.listened) Card2 else AccentSoft, contentColor = Accent), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(12.dp)) {
                     Icon(if (article.audioUrl != null) Icons.Rounded.Podcasts else Icons.Rounded.Headphones, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (article.audioUrl != null) "Play episode" else "Listen", style = MaterialTheme.typography.labelLarge)
-                }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
-                    Icon(Icons.AutoMirrored.Rounded.Article, null, tint = Accent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
+                    Text(if (article.audioUrl != null) "Play" else "Listen", style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.width(6.dp))
+                OutlinedButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp), shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+                    Icon(Icons.AutoMirrored.Rounded.Article, null, tint = Accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(if (article.fullTextFetched) "Read full" else "Read", style = MaterialTheme.typography.labelLarge, color = Ink)
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onSave) { Icon(if (article.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, "Save", tint = if (article.saved) Accent else InkMuted) }
+                if (!article.audioUrl.isNullOrBlank()) {
+                    when {
+                        download != null -> IconButton(onClick = onDeleteDownload, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.DownloadDone, "Downloaded — tap to remove", tint = Good, modifier = Modifier.size(21.dp))
+                        }
+                        downloadProgress != null -> Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(progress = { downloadProgress.coerceIn(0f, 1f) }, modifier = Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
+                        }
+                        else -> IconButton(onClick = onDownload, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.Download, "Download for offline", tint = Accent, modifier = Modifier.size(21.dp))
+                        }
+                    }
+                }
+                IconButton(onClick = onAddToQueue, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.QueueMusic, "Add to queue", tint = InkMuted, modifier = Modifier.size(21.dp)) }
+                IconButton(onClick = onShare, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.Share, "Share", tint = InkMuted, modifier = Modifier.size(19.dp)) }
+                IconButton(onClick = onSave, modifier = Modifier.size(38.dp)) { Icon(if (article.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, "Save", tint = if (article.saved) Accent else InkMuted, modifier = Modifier.size(21.dp)) }
             }
         }
     }
@@ -710,6 +1054,7 @@ fun StatusPill(text: String, color: Color) {
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NowTab(
     np: NowPlaying, article: Article?,
@@ -720,6 +1065,16 @@ fun NowTab(
     onOpenReader: (Article) -> Unit = {},
     onSeekPodcast: (Long) -> Unit = {},
     onStep: (Int) -> Unit = {},
+    download: DownloadInfo? = null,
+    downloadProgress: Float? = null,
+    queueSize: Int = 0,
+    onShare: (Article) -> Unit = {},
+    onDownload: (Article) -> Unit = {},
+    onDeleteDownload: (Article) -> Unit = {},
+    onAddToQueue: (Article) -> Unit = {},
+    onPlayNext: (Article) -> Unit = {},
+    onOpenQueue: () -> Unit = {},
+    onCycleMode: () -> Unit = {},
 ) {
     val a = article ?: np.article
     val isCurrent = np.article?.id == a?.id
@@ -826,15 +1181,26 @@ fun NowTab(
                         }
                         IconButton(onClick = onNext) { Icon(Icons.Rounded.SkipNext, "Next", tint = Ink, modifier = Modifier.size(28.dp)) }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.Center) {
                         TextButton(onClick = onStop) { Icon(Icons.Rounded.Stop, null, tint = InkMuted, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Stop", color = InkMuted) }
+                        TextButton(onClick = onCycleMode) {
+                            Icon(playbackModeIcon(np.mode), null, tint = if (np.mode == PlaybackMode.SERIAL) InkDim else Accent, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Mode: ${np.mode.label}", color = if (np.mode == PlaybackMode.SERIAL) InkDim else Accent, style = MaterialTheme.typography.labelLarge)
+                        }
+                        TextButton(onClick = onOpenQueue) {
+                            Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Queue ($queueSize)", color = Accent, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
+                    Text(np.mode.description, style = MaterialTheme.typography.labelSmall, color = InkMuted, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
         item {
             Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onSave(a) }, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                         Icon(if (a.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, null, tint = Accent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp)); Text(if (a.saved) "Saved" else "Save", color = InkDim)
@@ -848,10 +1214,36 @@ fun NowTab(
                         Icon(Icons.AutoMirrored.Rounded.Article, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp)); Text("Open reader", style = MaterialTheme.typography.labelLarge)
                     }
+                    OutlinedButton(onClick = { onShare(a) }, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                        Icon(Icons.Rounded.Share, null, tint = Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp)); Text("Share", color = InkDim)
+                    }
+                    if (!a.audioUrl.isNullOrBlank()) {
+                        when {
+                            download != null -> OutlinedButton(onClick = { onDeleteDownload(a) }, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                Icon(Icons.Rounded.DownloadDone, null, tint = Good, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp)); Text("Downloaded ✓", color = Good)
+                            }
+                            downloadProgress != null -> OutlinedButton(onClick = {}, enabled = false, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                CircularProgressIndicator(progress = { downloadProgress.coerceIn(0f, 1f) }, modifier = Modifier.size(15.dp), color = Accent, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(5.dp)); Text("Downloading ${(downloadProgress * 100).toInt()}%", color = InkDim)
+                            }
+                            else -> OutlinedButton(onClick = { onDownload(a) }, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                                Icon(Icons.Rounded.Download, null, tint = Accent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp)); Text("Download", color = InkDim)
+                            }
+                        }
+                    }
+                    if (!isCurrent) {
+                        OutlinedButton(onClick = { onAddToQueue(a) }, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                            Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp)); Text("Add to queue", color = InkDim)
+                        }
+                    }
                 }
                 if (a.link.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { onFetchFull(a) }, enabled = !fetchingFull, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             if (fetchingFull) CircularProgressIndicator(Modifier.size(14.dp), color = Accent, strokeWidth = 2.dp)
                             else Icon(Icons.Rounded.CloudDownload, null, tint = Accent, modifier = Modifier.size(16.dp))
@@ -861,14 +1253,19 @@ fun NowTab(
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = InkDim, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp)); Text("Original", color = InkDim)
                         }
+                        OutlinedButton(onClick = { onPlayNext(a) }, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                            Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp)); Text("Play next", color = InkDim)
+                        }
                     }
                 }
-                if (a.fullTextFetched) {
+                if (a.fullTextFetched || download != null) {
                     Spacer(Modifier.height(8.dp))
-                    Text(
+                    if (a.fullTextFetched) Text(
                         "Reader mode · ${a.words} words · ${a.readMins} min read · ${a.savedPct}% less data (cached offline)",
                         color = InkMuted, style = MaterialTheme.typography.bodySmall,
                     )
+                    if (download != null) Text("Downloaded for offline listening · ${formatBytes(download.bytes)}", color = Good, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -947,6 +1344,13 @@ fun ReaderScreen(
     onStep: (Int) -> Unit = {},
     onSeekPodcast: (Long) -> Unit = {},
     onSeekSentence: (Int) -> Unit = {},
+    download: DownloadInfo? = null,
+    downloadProgress: Float? = null,
+    onShare: () -> Unit = {},
+    onDownload: () -> Unit = {},
+    onDeleteDownload: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
+    onPlayNext: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val isCurrent = np.article?.id == article.id
@@ -960,6 +1364,7 @@ fun ReaderScreen(
                 Text("READER", style = MaterialTheme.typography.labelSmall, color = Accent, letterSpacing = 2.sp)
                 Text(article.feedName, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, "Share", tint = Ink) }
             IconButton(onClick = onSave) { Icon(if (article.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, "Save", tint = if (article.saved) Accent else InkMuted) }
         }
         HorizontalDivider(color = Line)
@@ -1039,6 +1444,41 @@ fun ReaderScreen(
                     Icon(if (article.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, null, tint = Accent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(if (article.saved) "Saved" else "Save", color = InkDim)
+                }
+                IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, "Share", tint = InkDim) }
+            }
+            if (article.audioUrl != null || article.link.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (article.audioUrl != null) {
+                        when {
+                            download != null -> OutlinedButton(onClick = onDeleteDownload, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                                Icon(Icons.Rounded.DownloadDone, null, tint = Good, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Downloaded · ${formatBytes(download.bytes)} ✓", color = Good, style = MaterialTheme.typography.labelLarge)
+                            }
+                            downloadProgress != null -> OutlinedButton(onClick = {}, enabled = false, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                                CircularProgressIndicator(progress = { downloadProgress.coerceIn(0f, 1f) }, modifier = Modifier.size(15.dp), color = Accent, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Downloading ${(downloadProgress * 100).toInt()}%", color = InkDim, style = MaterialTheme.typography.labelLarge)
+                            }
+                            else -> OutlinedButton(onClick = onDownload, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                                Icon(Icons.Rounded.Download, null, tint = Accent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Download episode", color = InkDim, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onAddToQueue, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                        Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add to queue", color = InkDim, style = MaterialTheme.typography.labelLarge)
+                    }
+                    OutlinedButton(onClick = onPlayNext, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                        Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play next", color = InkDim, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
             if (article.link.isNotBlank()) {
@@ -1155,22 +1595,44 @@ fun LibraryTab(
     onExportTxt: (Article) -> Unit, onExportEpub: (Article) -> Unit,
     onRemoveFeed: (Feed) -> Unit, onRefreshFeed: (Feed) -> Unit, onToggleFeed: (Feed, Boolean) -> Unit,
     refreshBusy: Boolean,
+    actions: StoryActions = StoryActions(),
+    downloads: Map<String, DownloadInfo> = emptyMap(),
+    downloadProgress: Map<String, Float> = emptyMap(),
+    onDeleteDownload: (Article) -> Unit = {},
+    onOpenQueue: () -> Unit = {},
+    queueCount: Int = 0,
+    mode: PlaybackMode = PlaybackMode.SERIAL,
+    onCycleMode: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var showImport by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf(0) } // 0 saved 1 feeds
+    var tab by remember { mutableStateOf(0) } // 0 saved 1 downloads 2 feeds
     var savedVisible by remember { mutableIntStateOf(PAGE_SIZE) }
     val saved = articles.filter { it.saved }.sortedByDescending { it.published.takeIf { p -> p > 0 } ?: it.fetchedAt }
+    val downloadsSorted = remember(downloads) { downloads.values.sortedByDescending { it.downloadedAt } }
+    val totalBytes = remember(downloads, downloadProgress) { downloads.values.sumOf { it.bytes } }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
             Text("LIBRARY", style = MaterialTheme.typography.labelSmall, color = Accent, letterSpacing = 2.sp)
             Spacer(Modifier.height(8.dp))
             Text("Your stations & saved stories", style = MaterialTheme.typography.headlineMedium, color = Ink)
+            Spacer(Modifier.height(10.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = onOpenQueue, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (queueCount > 0) Accent.copy(alpha = 0.5f) else Line)) {
+                    Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp)); Text("Queue ($queueCount)", color = if (queueCount > 0) Accent else InkDim, style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(onClick = onCycleMode, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (mode == PlaybackMode.SERIAL) Line else Accent.copy(alpha = 0.5f))) {
+                    Icon(playbackModeIcon(mode), null, tint = if (mode == PlaybackMode.SERIAL) InkDim else Accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp)); Text("Mode: ${mode.label}", color = if (mode == PlaybackMode.SERIAL) InkDim else Accent, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = tab==0, onClick = { tab=0 }, label = { Text("Saved (${saved.size})") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentSoft, selectedLabelColor = Accent, containerColor = Card2, labelColor = InkDim))
-            FilterChip(selected = tab==1, onClick = { tab=1 }, label = { Text("Feeds (${feeds.size})") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentSoft, selectedLabelColor = Accent, containerColor = Card2, labelColor = InkDim))
+            FilterChip(selected = tab==1, onClick = { tab=1 }, label = { Text("Downloads (${downloadsSorted.size})") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentSoft, selectedLabelColor = Accent, containerColor = Card2, labelColor = InkDim))
+            FilterChip(selected = tab==2, onClick = { tab=2 }, label = { Text("Feeds (${feeds.size})") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AccentSoft, selectedLabelColor = Accent, containerColor = Card2, labelColor = InkDim))
         }
         Spacer(Modifier.height(8.dp))
         if (tab == 0) {
@@ -1178,7 +1640,13 @@ fun LibraryTab(
             else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(saved.take(savedVisible), key = { it.id }) { article ->
                     Column {
-                        ArticleCard(article, feeds.find { it.id == article.feedId }, repo = repo, settings = settings, onOpen = { onOpen(article) }, onPlay = { onPlay(article) }, onSave = { onSave(article) })
+                        ArticleCard(
+                            article, feeds.find { it.id == article.feedId }, repo = repo, settings = settings,
+                            onOpen = { onOpen(article) }, onPlay = { onPlay(article) }, onSave = { onSave(article) },
+                            download = downloads[article.id], downloadProgress = downloadProgress[article.id],
+                            onDownload = { actions.onDownload(article) }, onDeleteDownload = { actions.onDeleteDownload(article) },
+                            onShare = { actions.onShare(article) }, onAddToQueue = { actions.onAddToQueue(article) },
+                        )
                         Row(Modifier.padding(horizontal = 28.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { onExportTxt(article) }) { Text("Export .txt", color = Accent, style = MaterialTheme.typography.labelMedium) }
                             TextButton(onClick = { onExportEpub(article) }) { Text("Export .epub", color = Accent, style = MaterialTheme.typography.labelMedium) }
@@ -1186,6 +1654,86 @@ fun LibraryTab(
                     }
                 }
                 item { LoadMoreRow(shown = savedVisible, total = saved.size, unit = "saved stories") { savedVisible = (savedVisible + PAGE_SIZE).coerceAtMost(saved.size) } }
+            }
+        } else if (tab == 1) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                item {
+                    Text(
+                        if (downloadsSorted.isEmpty()) "Downloaded podcast episodes live here and play with no network at all."
+                        else "${downloadsSorted.size} episode(s) offline · ${formatBytes(totalBytes)} used" + if (downloadProgress.isNotEmpty()) " · ${downloadProgress.size} downloading…" else "",
+                        color = InkMuted, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+                if (downloadsSorted.isEmpty()) {
+                    item { EmptyCard("No downloads yet", "Tap the download icon on any podcast episode (in Podcasts or Now Playing) to keep it on this device for offline listening.") }
+                } else {
+                    items(downloadsSorted, key = { it.articleId }) { info ->
+                        val article = articles.find { it.id == info.articleId }
+                        val progress = downloadProgress[info.articleId]
+                        Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(AccentSoft), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.DownloadDone, null, tint = Good, modifier = Modifier.size(19.dp))
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(info.title.ifBlank { "Episode" }, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        val meta = listOf(
+                                            info.feedName,
+                                            formatBytes(info.bytes),
+                                            if (info.durationSec > 0) formatMs(info.durationSec * 1000L) else "",
+                                            if (info.downloadedAt > 0) "saved ${timeAgo(info.downloadedAt)}" else "",
+                                        ).filter { it.isNotBlank() }.joinToString(" · ")
+                                        Text(meta, color = InkMuted, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(
+                                        onClick = { if (article != null) onPlay(article) },
+                                        enabled = article != null,
+                                        colors = ButtonDefaults.buttonColors(containerColor = AccentSoft, contentColor = Accent),
+                                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Play offline", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { if (article != null) onOpen(article) },
+                                        enabled = article != null,
+                                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                    ) { Text("Open", color = InkDim, style = MaterialTheme.typography.labelMedium) }
+                                    OutlinedButton(
+                                        onClick = { if (article != null) actions.onAddToQueue(article) },
+                                        enabled = article != null,
+                                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.QueueMusic, null, tint = Accent, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Queue", color = InkDim, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (article != null) actions.onDeleteDownload(article)
+                                            else onDeleteDownload(Article(id = info.articleId, feedId = "", feedName = info.feedName, title = info.title, link = ""))
+                                        },
+                                        shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Danger.copy(alpha = 0.4f)),
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, null, tint = Danger, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Delete", color = Danger, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                if (progress != null && progress >= 0f) {
+                                    Spacer(Modifier.height(8.dp))
+                                    LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, color = Accent, trackColor = Card2, modifier = Modifier.fillMaxWidth())
+                                }
+                                if (article == null) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("The story text is no longer cached — the audio still plays offline. Sync the show to bring back its card.", color = InkMuted, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } else {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1410,7 +1958,7 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
             Spacer(Modifier.height(4.dp))
             Text("A low-network text radio by Gorky Abrol (Immortal Beggar). Reads RSS/news like a radio station using your phone's built-in TTS.", color = InkDim, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            Text("v1.4.0 · World languages with a selectable shortlist and 80 bundled stations across 39 languages, a dedicated Podcasts page, TARDIS-style \"show more\" lists, Stop in the mini player, and audio-player seeking for long reads (drag the scrubber or step back/forward by sentences; podcasts step 10 seconds). Includes v1.3.0's Doctor tab: diagnostics, feed probing, persistent logs, report sharing and TTS checks, plus v1.2.1's offline story thumbnails, fixed sync after cache clear, broader feed image extraction, and pressed feedback.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+            Text("v1.5.0 · 60 world podcast shows across 29 languages plus world-wide podcast search (iTunes directory) and direct RSS add, TARDIS-style share, one-tap offline episode downloads with a Downloads shelf, a full queue manager (reorder, remove, jump, clear, play next), and a music-player playback-mode cycle (Serial → Repeat one → Loop → Shuffle) on the Stations, Now Playing and mini-player controls. Smarter article extraction strips navigation, promos and boilerplate. Includes v1.4.0's language shortlist and 134 bundled feeds across 45 languages, v1.3.0's Doctor tab: diagnostics, feed probing, persistent logs, report sharing and TTS checks, plus offline story thumbnails, fixed sync after cache clear and pressed feedback.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text("Sister app to Tricklenet Planetary Radio & Tricklenet Planetary TV.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
         }
@@ -1435,4 +1983,101 @@ fun RowToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         Text(label, color = InkDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF1A1206), checkedTrackColor = Accent))
     }
+}
+
+
+/**
+ * Queue manager sheet: reorder, remove, jump to any item or clear the playback queue.
+ * Works both while the service is playing (live queue) and when idle (the persisted queue).
+ */
+@Composable
+fun QueueManagerDialog(
+    queue: List<Article>,
+    currentId: String?,
+    mode: PlaybackMode,
+    serviceActive: Boolean,
+    onPlay: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onClear: () -> Unit,
+    onCycleMode: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardBg,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.QueueMusic, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Playback queue", color = Ink)
+                    Text(
+                        if (queue.isEmpty()) "Empty" else "${queue.size} item(s)" + if (serviceActive) " · playing now" else " · up next",
+                        color = InkMuted, style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(Modifier.heightIn(max = 440.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onCycleMode, shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (mode == PlaybackMode.SERIAL) Line else Accent.copy(alpha = 0.5f)),
+                    ) {
+                        Icon(playbackModeIcon(mode), null, tint = if (mode == PlaybackMode.SERIAL) InkDim else Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(mode.label, color = if (mode == PlaybackMode.SERIAL) InkDim else Accent, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(mode.description, color = InkMuted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                if (queue.isEmpty()) {
+                    Text("Nothing queued. Use the queue icon on any story or episode to add it here — items you add while stopped start playing right away.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        queue.forEachIndexed { index, item ->
+                            val isCurrent = item.id == currentId
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(26.dp).clip(CircleShape).background(if (isCurrent) Accent else Card2),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isCurrent && serviceActive) Icon(Icons.Rounded.GraphicEq, null, tint = Color(0xFF1A1206), modifier = Modifier.size(14.dp))
+                                    else Text("${index + 1}", color = if (isCurrent) Color(0xFF1A1206) else InkDim, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onPlay(index) }.padding(vertical = 2.dp)
+                                ) {
+                                    Text(item.title, color = if (isCurrent) Accent else Ink, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    val meta = listOf(item.feedName, if (!item.audioUrl.isNullOrBlank()) "Podcast" else "Read aloud", if (item.durationSec > 0) formatMs(item.durationSec * 1000L) else "").filter { it.isNotBlank() }.joinToString(" · ")
+                                    Text(meta, color = InkMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { onMove(index, index - 1) }, enabled = index > 0, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = if (index > 0) InkDim else Line, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = { onMove(index, index + 1) }, enabled = index < queue.lastIndex, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (index < queue.lastIndex) InkDim else Line, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = { onRemove(index) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.Close, "Remove from queue", tint = InkMuted, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                            HorizontalDivider(color = Line)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = Accent) } },
+        dismissButton = {
+            if (queue.isNotEmpty()) TextButton(onClick = onClear) { Text("Clear queue", color = Danger) }
+        },
+    )
 }

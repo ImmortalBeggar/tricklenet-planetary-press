@@ -52,7 +52,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.tricklenet.press.data.Article
+import com.tricklenet.press.data.DownloadInfo
 import com.tricklenet.press.data.FeedKind
+import com.tricklenet.press.data.PlaybackMode
 import com.tricklenet.press.data.PressLanguages
 import com.tricklenet.press.data.PressRepository
 import com.tricklenet.press.data.PressSettings
@@ -81,8 +83,12 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
     val feeds by repo.feedsFlow.collectAsState(initial = emptyList())
     val articles by repo.articlesFlow.collectAsState(initial = emptyList())
     val np by PressPlaybackService.state.collectAsState(initial = NowPlaying())
+    val downloads by repo.downloadsFlow.collectAsState(initial = emptyMap<String, DownloadInfo>())
+    val downloadProgress by repo.downloadProgress.collectAsState(initial = emptyMap<String, Float>())
+    val persistedQueue by repo.queueFlow.collectAsState(initial = emptyList())
 
     var tab by remember { mutableStateOf(Tab.STATIONS) }
+    var showQueue by remember { mutableStateOf(false) }
     var selectedGroup by remember { mutableStateOf("All") }
     var selectedLang by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
@@ -141,6 +147,7 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
         val ids = filteredArticles.filter { !it.listened }.map { it.id }
             .ifEmpty { filteredArticles.map { it.id } }
         if (ids.isNotEmpty()) {
+            // Shuffle mode picks a random first story; every other mode starts from the top of the queue.
             val start = if (random) ids.random() else ids.first()
             PressPlaybackService.play(ctx, ids, start)
             readerArticleId = null; tab = Tab.NOW
@@ -148,6 +155,68 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
             refreshMsg = "No articles match — sync or change filter"
         }
     }
+
+    /** Music-player style mode cycle: Serial → Repeat one → Loop → Shuffle → Serial. Persisted + read by the service. */
+    fun cycleMode() {
+        val nextMode = settings.playbackMode.next()
+        scope.launch {
+            runCatching { repo.updateSettings { it.copy(playbackMode = nextMode) } }
+            refreshMsg = "Playback mode: ${nextMode.label} — ${nextMode.description}"
+        }
+    }
+
+    fun shareArticle(a: Article) {
+        val body = buildString {
+            append(a.title.trim())
+            if (a.link.isNotBlank()) { append("\n"); append(a.link) }
+        }
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, a.title)
+            .putExtra(Intent.EXTRA_TEXT, body)
+        runCatching { ctx.startActivity(Intent.createChooser(send, "Share story")) }
+            .onFailure { refreshMsg = "No app available to share" }
+    }
+
+    fun downloadEpisode(a: Article) {
+        scope.launch {
+            refreshMsg = "Downloading ${a.title.take(50)}…"
+            val info = runCatching { repo.downloadEpisode(a) }.getOrNull()
+            refreshMsg = if (info != null) "Saved offline: ${a.title.take(50)} (${formatBytes(info.bytes)})"
+            else "Download failed — check connection and try again"
+        }
+    }
+
+    fun removeDownload(a: Article) {
+        scope.launch {
+            runCatching { repo.deleteDownload(a.id) }
+            refreshMsg = "Download removed"
+        }
+    }
+
+    fun addToQueue(a: Article, playNext: Boolean = false) {
+        val idle = np.article == null
+        PressPlaybackService.queueAdd(ctx, listOf(a.id), playNext)
+        refreshMsg = when {
+            playNext -> "Playing next: ${a.title.take(50)}"
+            idle -> "Starting: ${a.title.take(50)}"
+            else -> "Added to queue: ${a.title.take(50)}"
+        }
+        if (idle) { readerArticleId = null; tab = Tab.NOW }
+    }
+
+    val storyActions = StoryActions(
+        onShare = { shareArticle(it) },
+        onDownload = { downloadEpisode(it) },
+        onDeleteDownload = { removeDownload(it) },
+        onAddToQueue = { addToQueue(it, false) },
+        onPlayNext = { addToQueue(it, true) },
+    )
+
+    // Live queue while playback is running; otherwise the persisted queue resolved from cached stories.
+    val serviceActive = np.article != null && np.queue.isNotEmpty()
+    val activeQueue = if (serviceActive) np.queue else persistedQueue.mapNotNull { id -> articles.find { it.id == id } }
+    val currentQueueId = if (serviceActive) np.article?.id else null
+    val queueCount = activeQueue.size
 
     fun playArticle(article: Article, queue: List<Article> = articles.sortedByDescending { it.published }, startSentence: Int? = null) {
         PressPlaybackService.play(ctx, queue.map { it.id }, article.id, startSentence)
@@ -211,6 +280,13 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
             onStep = { dir -> PressPlaybackService.step(ctx, dir) },
             onSeekPodcast = { ms -> PressPlaybackService.seekPodcast(ctx, ms) },
             onSeekSentence = { idx -> PressPlaybackService.seekSentence(ctx, idx) },
+            download = downloads[readerArticle.id],
+            downloadProgress = downloadProgress[readerArticle.id],
+            onShare = { shareArticle(readerArticle) },
+            onDownload = { downloadEpisode(readerArticle) },
+            onDeleteDownload = { removeDownload(readerArticle) },
+            onAddToQueue = { addToQueue(readerArticle, false) },
+            onPlayNext = { addToQueue(readerArticle, true) },
         )
         return
     }
@@ -228,6 +304,7 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     onStop = { PressPlaybackService.stop(ctx) },
                     onSeekSentence = { idx -> PressPlaybackService.seekSentence(ctx, idx) },
                     onSeekPodcast = { ms -> PressPlaybackService.seekPodcast(ctx, ms) },
+                    onCycleMode = { cycleMode() },
                 )
                 NavigationBar(containerColor = Bg, tonalElevation = 0.dp) {
                     val items = listOf(
@@ -272,11 +349,15 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     refreshBusy = refreshBusy, refreshMsg = refreshMsg,
                     onRefresh = { refreshAll() },
                     onPlayStation = { playStation(false) },
-                    onRandom = { playStation(true) },
+                    onCycleMode = { cycleMode() },
+                    mode = settings.playbackMode,
                     onOpen = { openReader(it) },
                     onPlay = { playArticle(it, visibleArticles) },
                     onSave = { scope.launch { repo.toggleSaved(it.id) } },
                     onOpenPodcasts = { tab = Tab.PODCASTS },
+                    actions = storyActions,
+                    downloads = downloads,
+                    downloadProgress = downloadProgress,
                 )
                 Tab.PODCASTS -> PodcastsTab(
                     allArticles = articles, feeds = feeds,
@@ -294,6 +375,20 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     },
                     onOpen = { openReader(it) },
                     onSave = { scope.launch { repo.toggleSaved(it.id) } },
+                    onRefreshFeed = { f ->
+                        scope.launch {
+                            refreshMsg = "Fetching ${f.name}…"
+                            val r = runCatching { repo.refreshFeed(f.id, true) }.getOrNull()
+                            refreshMsg = when {
+                                r == null -> "Could not fetch ${f.name}"
+                                r.ok > 0 -> "Updated ${f.name} · ${r.added} new episode(s)"
+                                else -> "Could not fetch ${f.name}: ${r.message ?: "network error"}"
+                            }
+                        }
+                    },
+                    actions = storyActions,
+                    downloads = downloads,
+                    downloadProgress = downloadProgress,
                 )
                 Tab.NOW -> NowTab(
                     np, np.article,
@@ -310,6 +405,16 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     onOpenReader = { a -> openReader(a) },
                     onSeekPodcast = { ms -> PressPlaybackService.seekPodcast(ctx, ms) },
                     onStep = { dir -> PressPlaybackService.step(ctx, dir) },
+                    download = np.article?.let { downloads[it.id] },
+                    downloadProgress = np.article?.let { downloadProgress[it.id] },
+                    queueSize = queueCount,
+                    onShare = { a -> shareArticle(a) },
+                    onDownload = { a -> downloadEpisode(a) },
+                    onDeleteDownload = { a -> removeDownload(a) },
+                    onAddToQueue = { a -> addToQueue(a, false) },
+                    onPlayNext = { a -> addToQueue(a, true) },
+                    onOpenQueue = { showQueue = true },
+                    onCycleMode = { cycleMode() },
                 )
                 Tab.LIBRARY -> LibraryTab(
                     feeds, articles,
@@ -332,6 +437,14 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     onRefreshFeed = { f -> scope.launch { refreshBusy = true; val r = repo.refreshFeed(f.id, true); refreshBusy = false; refreshMsg = if (r.failed == 0) "Updated ${f.name}" else "Failed: ${r.message}" } },
                     onToggleFeed = { f, en -> scope.launch { repo.toggleFeed(f.id, en) } },
                     refreshBusy = refreshBusy,
+                    actions = storyActions,
+                    downloads = downloads,
+                    downloadProgress = downloadProgress,
+                    onDeleteDownload = { a -> removeDownload(a) },
+                    onOpenQueue = { showQueue = true },
+                    queueCount = queueCount,
+                    mode = settings.playbackMode,
+                    onCycleMode = { cycleMode() },
                 )
                 Tab.DOCTOR -> DoctorTab(
                     repo = repo,
@@ -360,6 +473,56 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                 )
             }
         }
+    }
+
+    if (showQueue) {
+        QueueManagerDialog(
+            queue = activeQueue,
+            currentId = currentQueueId,
+            mode = settings.playbackMode,
+            serviceActive = serviceActive,
+            onPlay = { index ->
+                showQueue = false
+                if (serviceActive) {
+                    PressPlaybackService.queuePlay(ctx, index)
+                    readerArticleId = null; tab = Tab.NOW
+                } else {
+                    val ids = persistedQueue
+                    val id = activeQueue.getOrNull(index)?.id ?: ids.getOrNull(index)
+                    if (!ids.isNullOrEmpty() && id != null) {
+                        PressPlaybackService.play(ctx, ids, id)
+                        readerArticleId = null; tab = Tab.NOW
+                    }
+                }
+            },
+            onRemove = { index ->
+                if (serviceActive) PressPlaybackService.queueRemove(ctx, index)
+                else {
+                    val list = activeQueue.toMutableList()
+                    if (index in list.indices) {
+                        list.removeAt(index)
+                        scope.launch { repo.setQueue(list.map { it.id }); refreshMsg = "Removed from queue" }
+                    }
+                }
+            },
+            onMove = { from, to ->
+                if (serviceActive) PressPlaybackService.queueMove(ctx, from, to)
+                else {
+                    val list = activeQueue.toMutableList()
+                    if (from in list.indices && to in list.indices && from != to) {
+                        val item = list.removeAt(from); list.add(to, item)
+                        scope.launch { repo.setQueue(list.map { it.id }) }
+                    }
+                }
+            },
+            onClear = {
+                showQueue = false
+                if (serviceActive) PressPlaybackService.queueClear(ctx)
+                else scope.launch { repo.setQueue(emptyList()); refreshMsg = "Queue cleared" }
+            },
+            onCycleMode = { cycleMode() },
+            onDismiss = { showQueue = false },
+        )
     }
 
     if (showAddFeed) {

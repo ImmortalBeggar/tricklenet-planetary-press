@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -18,11 +19,13 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.tricklenet.press.MainActivity
 import com.tricklenet.press.R
 import com.tricklenet.press.data.Article
+import com.tricklenet.press.data.PlaybackMode
 import com.tricklenet.press.data.PlaybackProgress
 import com.tricklenet.press.data.PressLog
 import com.tricklenet.press.data.PressRepository
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 data class NowPlaying(
     val article: Article? = null,
@@ -46,6 +50,11 @@ data class NowPlaying(
     val podcastPosMs: Long = 0L,
     val podcastDurMs: Long = 0L,
     val error: String? = null,
+    /** Current queue in play order, and which slot is playing — powers the queue manager sheet. */
+    val queue: List<Article> = emptyList(),
+    val queueIndex: Int = 0,
+    /** Music-player style playback mode (Serial → Repeat one → Loop → Shuffle). */
+    val mode: PlaybackMode = PlaybackMode.SERIAL,
 )
 
 class PressPlaybackService : Service() {
@@ -56,6 +65,7 @@ class PressPlaybackService : Service() {
     private var queue: List<Article> = emptyList()
     private var queueIndex: Int = 0
     private var settings: PressSettings = PressSettings()
+    private var mode: PlaybackMode = PlaybackMode.SERIAL
     private var listenCount = 0
     private var saveJob: Job? = null
     private var pendingStartSentence: Int? = null
@@ -84,6 +94,11 @@ class PressPlaybackService : Service() {
         const val ACTION_SEEK_TO = "com.tricklenet.press.SEEK_TO"
         const val ACTION_STEP = "com.tricklenet.press.STEP"
         const val ACTION_RELOAD_TEXT = "com.tricklenet.press.RELOAD_TEXT"
+        const val ACTION_QUEUE_PLAY = "com.tricklenet.press.QUEUE_PLAY"
+        const val ACTION_QUEUE_REMOVE = "com.tricklenet.press.QUEUE_REMOVE"
+        const val ACTION_QUEUE_MOVE = "com.tricklenet.press.QUEUE_MOVE"
+        const val ACTION_QUEUE_CLEAR = "com.tricklenet.press.QUEUE_CLEAR"
+        const val ACTION_QUEUE_ADD = "com.tricklenet.press.QUEUE_ADD"
         const val PODCAST_STEP_MS = 10_000L
         val nowPlaying = MutableStateFlow(NowPlaying())
         val state: StateFlow<NowPlaying> = nowPlaying
@@ -119,6 +134,28 @@ class PressPlaybackService : Service() {
         fun reloadArticle(context: Context, articleId: String) = context.startService(
             Intent(context, PressPlaybackService::class.java).setAction(ACTION_RELOAD_TEXT).putExtra("articleId", articleId)
         )
+
+        // ── Queue manager commands ──────────────────────────────────────────────
+        fun queuePlay(context: Context, index: Int) = context.startService(
+            Intent(context, PressPlaybackService::class.java).setAction(ACTION_QUEUE_PLAY).putExtra("index", index)
+        )
+        fun queueRemove(context: Context, index: Int) = context.startService(
+            Intent(context, PressPlaybackService::class.java).setAction(ACTION_QUEUE_REMOVE).putExtra("index", index)
+        )
+        fun queueMove(context: Context, from: Int, to: Int) = context.startService(
+            Intent(context, PressPlaybackService::class.java).setAction(ACTION_QUEUE_MOVE).putExtra("from", from).putExtra("to", to)
+        )
+        fun queueClear(context: Context) = context.startService(
+            Intent(context, PressPlaybackService::class.java).setAction(ACTION_QUEUE_CLEAR)
+        )
+        /** Appends stories to the queue, or inserts them right after the current one when [playNext]. Starts playback if idle. */
+        fun queueAdd(context: Context, articleIds: List<String>, playNext: Boolean = false) {
+            if (articleIds.isEmpty()) return
+            val i = Intent(context, PressPlaybackService::class.java).setAction(ACTION_QUEUE_ADD)
+                .putStringArrayListExtra("ids", ArrayList(articleIds))
+                .putExtra("playNext", playNext)
+            context.startForegroundServiceCompat(i)
+        }
     }
 
     override fun onCreate() {
@@ -144,9 +181,24 @@ class PressPlaybackService : Service() {
                         if (playbackState == Player.STATE_ENDED) onItemCompleted()
                         updatePodcastState(p.isPlaying)
                     }
+                    override fun onPlayerError(error: PlaybackException) {
+                        PressLog.e("play", "Audio playback error: ${error.errorCodeName} ${error.message}")
+                        nowPlaying.value = nowPlaying.value.copy(speaking = false, error = "Audio error: ${error.errorCodeName}")
+                        updateNotification()
+                    }
                 })
             }
-        scope.launch { settings = repo.settingsFlow.first() }
+        // Keep the service's playback mode glued to the persisted setting so the Stations button and Now Playing agree.
+        scope.launch {
+            repo.settingsFlow.collect { s ->
+                settings = s
+                mode = s.playbackMode
+                if (nowPlaying.value.article != null && nowPlaying.value.mode != s.playbackMode) {
+                    nowPlaying.value = nowPlaying.value.copy(mode = s.playbackMode)
+                    updateNotification()
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -172,13 +224,29 @@ class PressPlaybackService : Service() {
             }
             ACTION_PAUSE -> pauseCurrent()
             ACTION_TOGGLE -> toggleCurrent()
-            ACTION_NEXT -> skipNext()
-            ACTION_PREV -> skipPrev()
+            ACTION_NEXT -> scope.launch { skipNext(repo.settingsFlow.first().playbackMode) }
+            ACTION_PREV -> scope.launch { skipPrev(repo.settingsFlow.first().playbackMode) }
             ACTION_STOP -> { stopAll(); return START_NOT_STICKY }
             ACTION_SEEK -> seekSentence(intent.getIntExtra("sentence", 0))
             ACTION_SEEK_TO -> seekPodcast(intent.getLongExtra("ms", 0L))
             ACTION_STEP -> stepPlayback(intent.getIntExtra("direction", 0))
             ACTION_RELOAD_TEXT -> intent.getStringExtra("articleId")?.let { reloadArticleText(it) }
+            ACTION_QUEUE_PLAY -> { preparing = true; scope.launch { queuePlay(intent.getIntExtra("index", -1)) } }
+            ACTION_QUEUE_REMOVE -> queueRemove(intent.getIntExtra("index", -1))
+            ACTION_QUEUE_MOVE -> queueMove(intent.getIntExtra("from", -1), intent.getIntExtra("to", -1))
+            ACTION_QUEUE_CLEAR -> {
+                scope.launch(Dispatchers.IO) { runCatching { repo.setQueue(emptyList()) } }
+                stopAll(); return START_NOT_STICKY
+            }
+            ACTION_QUEUE_ADD -> {
+                val ids = intent.getStringArrayListExtra("ids").orEmpty()
+                val playNext = intent.getBooleanExtra("playNext", false)
+                if (ids.isNotEmpty()) {
+                    preparing = true
+                    startForeground(NOTIF_ID, buildNotification())
+                    scope.launch { queueAdd(ids, playNext) }
+                }
+            }
             else -> Unit
         }
         // Commands that arrive with nothing loaded (e.g. after the queue ended) must not leave the service started
@@ -187,20 +255,22 @@ class PressPlaybackService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIF_ID, buildNotification())
+        if (!preparing) startForeground(NOTIF_ID, buildNotification())
         return START_STICKY
     }
 
     private suspend fun startQueue(ids: List<String>, startId: String?) {
         settings = repo.settingsFlow.first()
+        mode = settings.playbackMode
         val all = repo.articlesFlow.first().associateBy { it.id }
         queue = ids.mapNotNull { all[it] }
         if (queue.isEmpty()) { stopAll(); return }
         queueIndex = startId?.let { id -> queue.indexOfFirst { it.id == id } }?.takeIf { it >= 0 } ?: 0
-        PressLog.i("play", "Queue started · ${queue.size} stories · ${queue.getOrNull(queueIndex)?.title?.take(80).orEmpty()}")
+        PressLog.i("play", "Queue started · ${queue.size} stories · mode=$mode · ${queue.getOrNull(queueIndex)?.title?.take(80).orEmpty()}")
         listenCount = 0
         val startSentence = pendingStartSentence
         pendingStartSentence = null
+        publishQueue()
         playCurrent(resume = startSentence == null, startSentence = startSentence)
     }
 
@@ -210,24 +280,30 @@ class PressPlaybackService : Service() {
         val progress = if (resume) repo.progressFlow.first() else PlaybackProgress()
         val resumeSentence = startSentence ?: if (progress.articleId == article.id) progress.sentenceIndex else 0
         val resumeAudio = if (progress.articleId == article.id) progress.audioPosMs else 0L
-        nowPlaying.value = NowPlaying(article = article, speaking = true, sentenceIndex = resumeSentence, totalSentences = 0, isPodcast = !article.audioUrl.isNullOrBlank())
+        val local = repo.downloadsFlow.first()[article.id]?.let { repo.localDownloadFile(it) }
+        nowPlaying.value = NowPlaying(
+            article = article, speaking = true, sentenceIndex = resumeSentence, totalSentences = 0,
+            isPodcast = !article.audioUrl.isNullOrBlank(), queue = queue, queueIndex = queueIndex, mode = mode,
+        )
         acquireWake()
         startForeground(NOTIF_ID, buildNotification())
         if (!article.audioUrl.isNullOrBlank()) {
-            playPodcast(article, resumeAudio)
+            playPodcast(article, resumeAudio, local)
         } else {
             playTts(article, resumeSentence)
         }
     }
 
-    private fun playPodcast(article: Article, resumeMs: Long) {
+    private fun playPodcast(article: Article, resumeMs: Long, localFile: java.io.File?) {
         val p = exo ?: return
-        val item = MediaItem.Builder().setUri(article.audioUrl).setMediaId(article.id).build()
+        // Offline-first: a downloaded episode plays from app storage even with no network at all.
+        val uri: Uri = if (localFile != null && localFile.exists()) Uri.fromFile(localFile) else Uri.parse(article.audioUrl)
+        val item = MediaItem.Builder().setUri(uri).setMediaId(article.id).build()
         p.setMediaItem(item)
         p.prepare()
         if (resumeMs > 0) p.seekTo(resumeMs)
         p.playWhenReady = true
-        nowPlaying.value = nowPlaying.value.copy(isPodcast = true, speaking = true)
+        nowPlaying.value = nowPlaying.value.copy(isPodcast = true, speaking = true, error = null)
     }
 
     private fun reloadArticleText(articleId: String) {
@@ -238,7 +314,7 @@ class PressPlaybackService : Service() {
             queue = queue.map { if (it.id == articleId) fresh else it }
             val wasSpeaking = nowPlaying.value.speaking && !nowPlaying.value.isPodcast
             val idx = nowPlaying.value.sentenceIndex
-            nowPlaying.value = nowPlaying.value.copy(article = fresh)
+            nowPlaying.value = nowPlaying.value.copy(article = fresh, queue = queue)
             updateNotification()
             if (wasSpeaking) playTts(fresh, idx)
         }
@@ -274,6 +350,7 @@ class PressPlaybackService : Service() {
         }
     }
 
+    /** Automatic advance after a story/episode finishes, governed by the active playback mode. */
     private fun onItemCompleted() {
         val done = nowPlaying.value.article
         if (done != null) {
@@ -286,15 +363,47 @@ class PressPlaybackService : Service() {
             stopAll(); return
         }
         if (!settings.autoAdvance) { nowPlaying.value = nowPlaying.value.copy(speaking = false); releaseWake(); updateNotification(); return }
-        if (queueIndex < queue.lastIndex) {
-            queueIndex++
-            scope.launch { playCurrent(resume = false) }
-        } else {
-            nowPlaying.value = nowPlaying.value.copy(speaking = false)
-            releaseWake()
-            updateNotification()
-            stopForeground(STOP_FOREGROUND_DETACH)
+        if (queue.isEmpty()) { finishQueue(); return }
+        when (mode) {
+            PlaybackMode.REPEAT_ONE -> {
+                PressLog.i("play", "Repeat one · restarting ${done?.title?.take(60).orEmpty()}")
+                scope.launch { playCurrent(resume = false) }
+            }
+            PlaybackMode.REPEAT_ALL, PlaybackMode.SHUFFLE -> {
+                val next = nextIndex(mode, automatic = true)
+                if (next < 0) finishQueue() else { queueIndex = next; scope.launch { playCurrent(resume = false) } }
+            }
+            PlaybackMode.SERIAL -> {
+                if (queueIndex < queue.lastIndex) { queueIndex++; scope.launch { playCurrent(resume = false) } } else finishQueue()
+            }
         }
+    }
+
+    private fun finishQueue() {
+        nowPlaying.value = nowPlaying.value.copy(speaking = false)
+        releaseWake()
+        updateNotification()
+        stopForeground(STOP_FOREGROUND_DETACH)
+    }
+
+    /** Next slot for the given mode; -1 means "no next item, end playback". */
+    private fun nextIndex(m: PlaybackMode, automatic: Boolean): Int {
+        val n = queue.size
+        if (n == 0) return -1
+        return when (m) {
+            PlaybackMode.SERIAL -> if (queueIndex < n - 1) queueIndex + 1 else -1
+            PlaybackMode.REPEAT_ALL -> (queueIndex + 1) % n
+            PlaybackMode.SHUFFLE -> randomOtherIndex()
+            PlaybackMode.REPEAT_ONE -> if (automatic) queueIndex else if (queueIndex < n - 1) queueIndex + 1 else 0
+        }
+    }
+
+    private fun randomOtherIndex(): Int {
+        val n = queue.size
+        if (n <= 1) return 0
+        var pick = Random.nextInt(n - 1)
+        if (pick >= queueIndex) pick++
+        return pick
     }
 
     private fun pauseCurrent() {
@@ -365,11 +474,12 @@ class PressPlaybackService : Service() {
         }
     }
 
-    private fun skipNext() {
+    private fun skipNext(m: PlaybackMode) {
         if (nowPlaying.value.article == null) return
-        if (queueIndex < queue.lastIndex) { queueIndex++; scope.launch { playCurrent(false) } } else onItemCompleted()
+        val next = nextIndex(m, automatic = false)
+        if (next >= 0 && next != queueIndex) { queueIndex = next; scope.launch { playCurrent(false) } } else onItemCompleted()
     }
-    private fun skipPrev() {
+    private fun skipPrev(m: PlaybackMode) {
         if (nowPlaying.value.article == null) return
         if (nowPlaying.value.isPodcast && (exo?.currentPosition ?: 0L) > 3000) { exo?.seekTo(0); return }
         if (nowPlaying.value.sentenceIndex > 1 && !nowPlaying.value.isPodcast) {
@@ -378,7 +488,86 @@ class PressPlaybackService : Service() {
             acquireWake()
             playTts(a, back); return
         }
-        if (queueIndex > 0) { queueIndex--; scope.launch { playCurrent(false) } }
+        if (queue.isEmpty()) return
+        val prev = when (m) {
+            PlaybackMode.SHUFFLE -> if (queue.size > 1) randomOtherIndex() else 0
+            PlaybackMode.REPEAT_ALL, PlaybackMode.REPEAT_ONE -> (queueIndex - 1 + queue.size) % queue.size
+            PlaybackMode.SERIAL -> queueIndex - 1
+        }
+        if (prev >= 0 && prev != queueIndex) { queueIndex = prev; scope.launch { playCurrent(false) } }
+    }
+
+    // ── Queue manager ───────────────────────────────────────────────────────────
+    private fun publishQueue() {
+        nowPlaying.value = nowPlaying.value.copy(queue = queue, queueIndex = queueIndex, mode = mode)
+        persistQueue()
+    }
+    private fun persistQueue() {
+        val ids = queue.map { it.id }
+        scope.launch(Dispatchers.IO) { runCatching { repo.setQueue(ids) } }
+    }
+
+    private suspend fun queuePlay(index: Int) {
+        if (index !in queue.indices) { if (nowPlaying.value.article == null) stopAll(); return }
+        queueIndex = index
+        publishQueue()
+        playCurrent(resume = false)
+    }
+
+    private fun queueRemove(index: Int) {
+        if (index !in queue.indices) return
+        val removedCurrent = index == queueIndex
+        val wasPlaying = nowPlaying.value.speaking
+        queue = queue.filterIndexed { i, _ -> i != index }
+        if (queue.isEmpty()) { stopAll(); return }
+        queueIndex = when {
+            index < queueIndex -> queueIndex - 1
+            index == queueIndex -> queueIndex.coerceAtMost(queue.lastIndex)
+            else -> queueIndex
+        }
+        publishQueue()
+        if (removedCurrent) {
+            if (wasPlaying) scope.launch { playCurrent(resume = false) } else {
+                val next = queue[queueIndex]
+                scope.launch {
+                    val progress = repo.progressFlow.first()
+                    val idx = if (progress.articleId == next.id) progress.sentenceIndex else 0
+                    nowPlaying.value = nowPlaying.value.copy(article = next, isPodcast = !next.audioUrl.isNullOrBlank(), sentenceIndex = idx, totalSentences = 0, speaking = false)
+                    updateNotification()
+                }
+            }
+        }
+    }
+
+    private fun queueMove(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        val currentId = queue.getOrNull(queueIndex)?.id
+        val list = queue.toMutableList()
+        val item = list.removeAt(from)
+        list.add(to, item)
+        queue = list
+        queueIndex = queue.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: queueIndex
+        publishQueue()
+    }
+
+    private suspend fun queueAdd(ids: List<String>, playNext: Boolean) {
+        val all = repo.articlesFlow.first().associateBy { it.id }
+        val additions = ids.mapNotNull { all[it] }
+        if (additions.isEmpty()) { if (nowPlaying.value.article == null) stopAll(); return }
+        if (queue.isEmpty() || nowPlaying.value.article == null) {
+            // Nothing playing: the added items become the queue and playback starts with the first one.
+            startQueue(additions.map { it.id }, additions.first().id)
+            return
+        }
+        val existing = queue.map { it.id }.toSet()
+        val fresh = additions.filter { it.id !in existing }
+        if (fresh.isEmpty()) return
+        queue = if (playNext) {
+            val insertAt = (queueIndex + 1).coerceIn(0, queue.size)
+            queue.toMutableList().apply { addAll(insertAt, fresh) }
+        } else queue + fresh
+        PressLog.i("play", "Queue updated · +${fresh.size} (${if (playNext) "play next" else "append"}) · ${queue.size} total")
+        publishQueue()
     }
 
     private fun acquireWake() {
@@ -391,7 +580,7 @@ class PressPlaybackService : Service() {
     private fun stopEngines() { tts?.pause(); exo?.stop(); exo?.clearMediaItems() }
     private fun stopAll() {
         if (nowPlaying.value.article != null) PressLog.i("play", "Playback stopped")
-        stopEngines(); releaseWake(); nowPlaying.value = NowPlaying(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+        stopEngines(); releaseWake(); nowPlaying.value = NowPlaying(article = null, mode = mode); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
 
     private fun saveProgress(articleId: String, sentence: Int, audioMs: Long) {
@@ -407,11 +596,12 @@ class PressPlaybackService : Service() {
     private fun buildNotification(): Notification {
         val a = nowPlaying.value.article
         val title = a?.title ?: "Planetary Press"
+        val modeTag = if (mode == PlaybackMode.SERIAL) "" else " • ${mode.label}"
         val text = when {
             a == null -> "Getting stories ready…"
-            nowPlaying.value.isPodcast -> a.feedName
-            nowPlaying.value.totalSentences > 0 -> "${a.feedName} • ${nowPlaying.value.sentenceIndex + 1}/${nowPlaying.value.totalSentences}"
-            else -> a.feedName
+            nowPlaying.value.isPodcast -> a.feedName + modeTag
+            nowPlaying.value.totalSentences > 0 -> "${a.feedName} • ${nowPlaying.value.sentenceIndex + 1}/${nowPlaying.value.totalSentences}$modeTag"
+            else -> a.feedName + modeTag
         }
         val openIntent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val toggleAction = if (nowPlaying.value.speaking) action(ACTION_PAUSE, "Pause", 1) else action(ACTION_PLAY, "Play", 1)
