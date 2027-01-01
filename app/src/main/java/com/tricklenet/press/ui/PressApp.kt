@@ -6,13 +6,18 @@ import android.os.Environment
 import androidx.core.content.FileProvider
 import java.io.File
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
@@ -26,6 +31,8 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -54,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.tricklenet.press.data.Article
 import com.tricklenet.press.data.DownloadInfo
 import com.tricklenet.press.data.FeedKind
+import com.tricklenet.press.data.NewsGrouper
 import com.tricklenet.press.data.PlaybackMode
 import com.tricklenet.press.data.PressLanguages
 import com.tricklenet.press.data.PressRepository
@@ -64,6 +72,7 @@ import com.tricklenet.press.player.PressPlaybackService
 import com.tricklenet.press.ui.theme.Accent
 import com.tricklenet.press.ui.theme.AccentSoft
 import com.tricklenet.press.ui.theme.Bg
+import com.tricklenet.press.ui.theme.Card2
 import com.tricklenet.press.ui.theme.CardBg
 import com.tricklenet.press.ui.theme.Ink
 import com.tricklenet.press.ui.theme.InkDim
@@ -97,6 +106,8 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
     var showAddFeed by remember { mutableStateOf(false) }
     var addUrl by remember { mutableStateOf("") }
     var addName by remember { mutableStateOf("") }
+    var addKind by remember { mutableStateOf(FeedKind.ARTICLE) }
+    var addLang by remember { mutableStateOf("en") }
     var refreshBusy by remember { mutableStateOf(false) }
     var refreshMsg by remember { mutableStateOf<String?>(null) }
     var importMsg by remember { mutableStateOf<String?>(null) }
@@ -128,13 +139,23 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
 
     val feedById = feeds.associateBy { it.id }
     val languageCodes = settings.languageCodes
+    val allowedLangs = languageCodes.toSet()
     // Keep the selected chip valid when the shortlist changes in Settings.
     LaunchedEffect(settings.languages) {
         if (selectedLang != "ALL" && selectedLang !in settings.languageCodes) selectedLang = "ALL"
     }
-    // Note: enabling the bundled world feeds for a newly shortlisted language happens in the Settings tab
-    // change handler below (not on app launch), so feeds a user disabled by hand are never re-enabled behind their back.
-    val filteredArticles = articles.filter { a ->
+    // Strict language rule: only stories from shortlisted languages (or the user's own custom feeds) are
+    // visible; built-in feeds for removed languages are also switched off and never fetched.
+    fun articleAllowed(a: Article): Boolean {
+        val f = feedById[a.feedId]
+        return if (f != null) !f.dismissed && f.enabled && (f.isCustom || f.lang.lowercase().take(2) in allowedLangs)
+        else a.lang.lowercase().take(2) in allowedLangs
+    }
+    val visibleFeeds = feeds.filter { !it.dismissed && (it.isCustom || it.lang.lowercase().take(2) in allowedLangs) }
+    val eligibleArticles = articles.filter { articleAllowed(it) }
+    // Stations carries news stories; podcast episodes live on the Podcasts page.
+    val filteredArticles = eligibleArticles.filter { a ->
+        if (!a.audioUrl.isNullOrBlank()) return@filter false
         val f = feedById[a.feedId]
         val groupOk = selectedGroup == "All" || f?.group == selectedGroup
         val langOk = selectedLang == "ALL" || a.lang.equals(selectedLang, true) || f?.lang.equals(selectedLang, true)
@@ -142,10 +163,13 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
         val searchOk = q.isBlank() || listOf(a.title, a.summary, a.feedName, f?.group.orEmpty()).any { it.contains(q, true) } || (f?.tags?.any { it.contains(q, true) } == true)
         groupOk && langOk && searchOk
     }.sortedByDescending { if (it.published > 0) it.published else it.fetchedAt }
+    // Same news from several providers collapses into one entry per language (duplicates on demand).
+    val groupedArticles = remember(filteredArticles) { NewsGrouper.group(filteredArticles) }
+    val visibleArticles = groupedArticles.map { it.primary }
 
     fun playStation(random: Boolean = false) {
-        val ids = filteredArticles.filter { !it.listened }.map { it.id }
-            .ifEmpty { filteredArticles.map { it.id } }
+        val ids = visibleArticles.filter { !it.listened }.map { it.id }
+            .ifEmpty { visibleArticles.map { it.id } }
         if (ids.isNotEmpty()) {
             // Shuffle mode picks a random first story; every other mode starts from the top of the queue.
             val start = if (random) ids.random() else ids.first()
@@ -214,13 +238,25 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
 
     // Live queue while playback is running; otherwise the persisted queue resolved from cached stories.
     val serviceActive = np.article != null && np.queue.isNotEmpty()
-    val activeQueue = if (serviceActive) np.queue else persistedQueue.mapNotNull { id -> articles.find { it.id == id } }
+    val activeQueue = if (serviceActive) np.queue else persistedQueue.mapNotNull { id -> articles.find { it.id == id } }.filter { articleAllowed(it) || it.saved }
     val currentQueueId = if (serviceActive) np.article?.id else null
     val queueCount = activeQueue.size
 
     fun playArticle(article: Article, queue: List<Article> = articles.sortedByDescending { it.published }, startSentence: Int? = null) {
         PressPlaybackService.play(ctx, queue.map { it.id }, article.id, startSentence)
         readerArticleId = null; tab = Tab.NOW
+    }
+
+    /** Plays a station story; when it is part of a duplicate group, the whole group counts as covered. */
+    fun playGroupedArticle(a: Article) {
+        val group = groupedArticles.firstOrNull { it.contains(a.id) }
+        if (group == null) { playArticle(a, visibleArticles); return }
+        if (group.size > 1) {
+            val others = group.duplicates.filter { it.id != a.id }.map { it.id }
+            if (others.isNotEmpty()) scope.launch { runCatching { repo.markListened(others, true) } }
+        }
+        val queue = groupedArticles.map { g -> if (g.contains(a.id)) a else g.primary }
+        playArticle(a, queue)
     }
 
     fun openReader(article: Article) {
@@ -257,9 +293,11 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
     // Always show the live repository copy so save/refresh/fetch changes update the UI immediately.
     val readerArticle = readerArticleId?.let { id -> articles.find { it.id == id } }
 
-    val groups = listOf("All") + feeds.map { it.group }.distinct()
-    val visibleArticles = filteredArticles
-    val unreadCount = articles.count { !it.listened }
+    val groups = listOf("All") + visibleFeeds.map { it.group }.distinct()
+    LaunchedEffect(groups) {
+        if (selectedGroup != "All" && selectedGroup !in groups) selectedGroup = "All"
+    }
+    val unreadCount = visibleArticles.count { !it.listened }
 
     if (readerArticle != null) {
         ReaderScreen(
@@ -345,6 +383,7 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     languages = languageCodes, selectedLang = selectedLang, onSelectLang = { selectedLang = it },
                     query = searchQuery, onQueryChange = { searchQuery = it },
                     articles = visibleArticles, feeds = feeds,
+                    articleGroups = groupedArticles,
                     repo = repo, settings = settings,
                     refreshBusy = refreshBusy, refreshMsg = refreshMsg,
                     onRefresh = { refreshAll() },
@@ -352,7 +391,7 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     onCycleMode = { cycleMode() },
                     mode = settings.playbackMode,
                     onOpen = { openReader(it) },
-                    onPlay = { playArticle(it, visibleArticles) },
+                    onPlay = { playGroupedArticle(it) },
                     onSave = { scope.launch { repo.toggleSaved(it.id) } },
                     onOpenPodcasts = { tab = Tab.PODCASTS },
                     actions = storyActions,
@@ -360,7 +399,7 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     downloadProgress = downloadProgress,
                 )
                 Tab.PODCASTS -> PodcastsTab(
-                    allArticles = articles, feeds = feeds,
+                    allArticles = articles, feeds = visibleFeeds,
                     repo = repo, settings = settings,
                     languages = languageCodes, selectedLang = selectedLang, onSelectLang = { selectedLang = it },
                     refreshBusy = refreshBusy, refreshMsg = refreshMsg,
@@ -384,6 +423,12 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                                 r.ok > 0 -> "Updated ${f.name} · ${r.added} new episode(s)"
                                 else -> "Could not fetch ${f.name}: ${r.message ?: "network error"}"
                             }
+                        }
+                    },
+                    onRemoveFeed = { f ->
+                        scope.launch {
+                            runCatching { repo.removeFeed(f.id) }
+                            refreshMsg = "Removed ${f.name} from your shelf"
                         }
                     },
                     actions = storyActions,
@@ -417,13 +462,19 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     onCycleMode = { cycleMode() },
                 )
                 Tab.LIBRARY -> LibraryTab(
-                    feeds, articles,
+                    visibleFeeds, articles.filter { articleAllowed(it) || it.saved },
                     repo, settings,
                     onPlay = { playArticle(it, articles.filter { a -> a.saved || a.feedId == it.feedId }.sortedByDescending { a -> a.published }) },
                     onOpen = { openReader(it) },
                     onSave = { scope.launch { repo.toggleSaved(it.id) } },
                     onAdd = { showAddFeed = true },
-                    onImport = { opml -> scope.launch { val n = runCatching { repo.importOpml(opml) }.getOrDefault(0); importMsg = "Imported $n feeds"; refreshAll() } },
+                    onImport = { opml ->
+                        scope.launch {
+                            val added = runCatching { repo.importOpml(opml) }.getOrDefault(0)
+                            if (added > 0) { refreshMsg = "Imported $added feed(s) — syncing…"; refreshAll() }
+                            else refreshMsg = "Nothing new to import (already in your library, or no valid feed URLs)"
+                        }
+                    },
                     onExport = {
                         scope.launch {
                             val opml = repo.exportOpml()
@@ -433,9 +484,15 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     },
                     onExportTxt = { a -> shareExport(ctx, a, "txt", "text/plain", repo.exportTxt(a).toByteArray(Charsets.UTF_8)) },
                     onExportEpub = { a -> shareExport(ctx, a, "epub", "application/epub+zip", repo.exportEpub(a)) },
-                    onRemoveFeed = { scope.launch { repo.removeFeed(it.id) } },
+                    onRemoveFeed = { f -> scope.launch { runCatching { repo.removeFeed(f.id) }; refreshMsg = "Removed ${f.name} from your list" } },
                     onRefreshFeed = { f -> scope.launch { refreshBusy = true; val r = repo.refreshFeed(f.id, true); refreshBusy = false; refreshMsg = if (r.failed == 0) "Updated ${f.name}" else "Failed: ${r.message}" } },
-                    onToggleFeed = { f, en -> scope.launch { repo.toggleFeed(f.id, en) } },
+                    onToggleFeed = { f, en ->
+                        scope.launch {
+                            if (en && !f.isCustom && f.lang.lowercase().take(2) !in allowedLangs) {
+                                refreshMsg = "Add ${PressLanguages.englishName(f.lang)} to your language shortlist in Settings → Languages to switch this feed on"
+                            } else repo.toggleFeed(f.id, en)
+                        }
+                    },
                     refreshBusy = refreshBusy,
                     actions = storyActions,
                     downloads = downloads,
@@ -457,19 +514,23 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
                     settings,
                     onChange = { s ->
                         val added = s.languageCodes.filter { it !in settings.languageCodes }
+                        val removed = settings.languageCodes.filter { it !in s.languageCodes }
                         scope.launch {
                             repo.saveSettings(s)
-                            if (added.isNotEmpty()) {
-                                val n = runCatching { repo.enableLanguageFeeds(added) }.getOrDefault(0)
-                                if (n > 0) {
-                                    refreshMsg = "Switched on $n built-in feed(s) for ${added.joinToString(", ") { c -> PressLanguages.englishName(c) }} — tap Sync feeds"
-                                    com.tricklenet.press.data.PressLog.i("catalog", "Language shortlist added ${added.joinToString(",")} → enabled $n feed(s)")
+                            if (added.isNotEmpty() || removed.isNotEmpty()) {
+                                val r = runCatching { repo.applyLanguageShortlist(added, removed) }
+                                    .getOrElse { PressRepository.LanguageChangeReport() }
+                                val parts = buildList {
+                                    if (added.isNotEmpty()) add("Added ${added.joinToString(", ") { c -> PressLanguages.englishName(c) }} · switched on ${r.enabled} feed(s)")
+                                    if (removed.isNotEmpty()) add("Removed ${removed.joinToString(", ") { c -> PressLanguages.englishName(c) }} · switched off ${r.disabled} feed(s), dropped ${r.purged} cached stor${if (r.purged == 1) "y" else "ies"}")
                                 }
+                                refreshMsg = parts.joinToString(" · ") + if (added.isNotEmpty()) " — tap Sync feeds" else ""
+                                com.tricklenet.press.data.PressLog.i("catalog", "Language shortlist changed · ${parts.joinToString(" · ")}")
                             }
                         }
                     },
                     onClear = { scope.launch { repo.clearCache(); refreshMsg = "Cache cleared (saved items kept)" } },
-                    onMergeCatalog = { scope.launch { val changed = repo.mergeCatalog(); refreshMsg = if (changed) "Catalog updated" else "Catalog already up to date" } },
+                    onMergeCatalog = { scope.launch { val changed = repo.mergeCatalog(restoreRemoved = true); refreshMsg = if (changed) "Built-in catalog restored" else "Catalog already up to date" } },
                 )
             }
         }
@@ -531,21 +592,46 @@ fun PressApp(repo: PressRepository, initialAddUrl: String?, onConsumedAddUrl: ()
             containerColor = CardBg,
             title = { Text("Add a feed", color = Ink) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(value = addName, onValueChange = { addName = it }, label = { Text("Name (optional)") }, singleLine = true, colors = fieldColors())
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = addUrl, onValueChange = { addUrl = it }, label = { Text("Feed or site URL") }, singleLine = true, colors = fieldColors())
+                    Spacer(Modifier.height(10.dp))
+                    Text("Type", color = InkDim, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FeedKind.entries.forEach { k ->
+                            FilterChip(
+                                selected = addKind == k, onClick = { addKind = k },
+                                label = { Text(if (k == FeedKind.PODCAST) "Podcast" else "News / article") },
+                                colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
-                    Text("Paste an RSS/Atom URL. You can also share a link to Planetary Press from your browser.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+                    Text("Language: ${PressLanguages.englishName(addLang)}", color = InkDim, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PressLanguages.all.forEach { lang ->
+                            FilterChip(
+                                selected = addLang == lang.code, onClick = { addLang = lang.code },
+                                label = { Text(lang.native) },
+                                colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Paste an RSS/Atom feed URL (news or podcast). You can also share a link to Planetary Press from your browser.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         scope.launch {
-                            val ok = repo.addFeed(addName, addUrl, FeedKind.ARTICLE)
+                            val group = if (addKind == FeedKind.PODCAST) "Podcasts" else "My feeds"
+                            val ok = repo.addFeed(addName, addUrl, addKind, group, addLang)
                             if (ok) {
-                                showAddFeed = false; addUrl = ""; addName = ""
+                                showAddFeed = false; addUrl = ""; addName = ""; addKind = FeedKind.ARTICLE; addLang = "en"
                                 refreshMsg = "Feed added"; refreshAll()
                             } else refreshMsg = "Could not add feed (check URL / duplicate)"
                         }

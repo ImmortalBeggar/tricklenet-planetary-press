@@ -173,6 +173,84 @@ class PressRepository(private val context: Context) {
             mergeCatalog()
             context.pressDataStore.edit { it[KEY_CATALOG_VERSION] = CURRENT_CATALOG_VERSION }
         }
+        // Strict language contract: built-in feeds only stay on for languages on the user's shortlist.
+        // This also repairs stale enabled flags left by older builds after a language was removed.
+        reconcileLanguageFeeds()
+    }
+
+    /** True when a feed is allowed to be fetched/shown under the current language shortlist. */
+    fun feedAllowed(feed: Feed?, allowed: Set<String>): Boolean =
+        feed == null || feed.isCustom || feed.lang.lowercase(Locale.US).take(2) in allowed
+
+    private suspend fun reconcileLanguageFeeds(): Int = withContext(Dispatchers.IO) {
+        val allowed = settingsFlow.first().languageCodes.toSet()
+        val cur = feedsFlow.first()
+        val next = cur.map { f ->
+            if (!f.isCustom && !f.dismissed && f.enabled && f.lang.lowercase(Locale.US).take(2) !in allowed) f.copy(enabled = false) else f
+        }
+        val disabled = cur.indices.count { cur[it].enabled != next[it].enabled }
+        if (disabled > 0) {
+            saveFeeds(next)
+            PressLog.i("catalog", "Reconciled language shortlist: switched off $disabled built-in feed(s)")
+        }
+        val purged = purgeDisallowedArticles(allowed)
+        disabled + purged
+    }
+
+    /** Drops cached non-saved stories from built-in feeds whose language is no longer shortlisted. */
+    private suspend fun purgeDisallowedArticles(allowed: Set<String>): Int = withContext(Dispatchers.IO) {
+        val feeds = feedsFlow.first().associateBy { it.id }
+        var removedIds: Set<String> = emptySet()
+        var purged = 0
+        context.pressDataStore.edit { prefs ->
+            val list = parseArticles(prefs[KEY_ARTICLES] ?: "[]")
+            val keep = list.filter { a ->
+                val f = feeds[a.feedId]
+                val drop = f != null && !f.isCustom && f.lang.lowercase(Locale.US).take(2) !in allowed
+                if (drop && !a.saved) { purged++; removedIds = removedIds + a.id; false } else true
+            }
+            if (purged > 0) prefs[KEY_ARTICLES] = JSONArray(keep.map { it.toJson() }).toString()
+        }
+        if (removedIds.isNotEmpty()) {
+            // Drop purged stories from the persisted queue so they can never play after language removal.
+            val q = queueFlow.first().filterNot { it in removedIds }
+            if (q.size != queueFlow.first().size) context.pressDataStore.edit { it[KEY_QUEUE] = JSONArray(q).toString() }
+        }
+        purged
+    }
+
+    /** Payload for the Settings language shortlist handler: counts of feeds switched on/off and cached stories dropped. */
+    data class LanguageChangeReport(val enabled: Int = 0, val disabled: Int = 0, val purged: Int = 0)
+
+    /**
+     * Applies a language shortlist change. Newly added languages switch on their built-in feeds;
+     * removed languages switch their built-in feeds off, drop their cached non-saved stories from the
+     * feed cache and queue, and are excluded from every future sync. Custom feeds are never touched.
+     */
+    suspend fun applyLanguageShortlist(added: Collection<String>, removed: Collection<String>): LanguageChangeReport = withContext(Dispatchers.IO) {
+        val add = added.map { it.trim().lowercase(Locale.US).take(2) }.filter { it.isNotBlank() }.toSet()
+        val rem = removed.map { it.trim().lowercase(Locale.US).take(2) }.filter { it.isNotBlank() }.toSet()
+        if (add.isEmpty() && rem.isEmpty()) return@withContext LanguageChangeReport()
+        var enabled = 0; var disabled = 0
+        val cur = feedsFlow.first()
+        val next = cur.map { f ->
+            if (f.isCustom || f.dismissed) return@map f
+            val code = f.lang.lowercase(Locale.US).take(2)
+            when {
+                code in rem && f.enabled -> { disabled++; f.copy(enabled = false) }
+                code in add && !f.enabled -> { enabled++; f.copy(enabled = true) }
+                else -> f
+            }
+        }
+        if (enabled > 0 || disabled > 0) saveFeeds(next)
+        var purged = 0
+        if (rem.isNotEmpty()) {
+            val allowed = settingsFlow.first().languageCodes.toSet()
+            // The caller may not have persisted settings yet; treat removed codes as off regardless.
+            purged = purgeDisallowedArticles(allowed - rem)
+        }
+        PressLog.i("catalog", "Language shortlist change · added=${add.joinToString(",").ifBlank { "-" }} enabled=$enabled · removed=${rem.joinToString(",").ifBlank { "-" }} disabled=$disabled purged=$purged")
+        LanguageChangeReport(enabled, disabled, purged)
     }
 
     private fun onUnmeteredNetwork(): Boolean = runCatching {
@@ -306,35 +384,62 @@ class PressRepository(private val context: Context) {
     }
 
     suspend fun saveFeeds(feeds: List<Feed>) = context.pressDataStore.edit { it[KEY_FEEDS] = JSONArray(feeds.map { f -> f.toJson() }).toString() }
-    suspend fun addFeed(name: String, url: String, kind: FeedKind = FeedKind.ARTICLE, group: String = "My feeds") = withContext(Dispatchers.IO) {
+    suspend fun addFeed(name: String, url: String, kind: FeedKind = FeedKind.ARTICLE, group: String = "My feeds", lang: String = "en") = withContext(Dispatchers.IO) {
         val norm = normalizeUrl(url) ?: return@withContext false
         val cur = feedsFlow.first().toMutableList()
-        if (cur.any { it.url.equals(norm, true) }) return@withContext false
-        val added = Feed(name = name.ifBlank { guessName(norm) }, url = norm, group = group, kind = kind, isCustom = true)
+        val existing = cur.firstOrNull { it.url.equals(norm, true) }
+        if (existing != null) {
+            // Re-adding a feed that was removed or switched off restores it instead of failing silently.
+            if (existing.dismissed || !existing.enabled) {
+                cur[cur.indexOf(existing)] = existing.copy(dismissed = false, enabled = true)
+                saveFeeds(cur)
+                PressLog.i("settings", "Feed restored · ${existing.name} · $norm")
+                return@withContext true
+            }
+            return@withContext false
+        }
+        val added = Feed(
+            name = name.ifBlank { guessName(norm) }, url = norm, group = group, kind = kind, isCustom = true,
+            lang = PressLanguages.find(lang)?.code ?: "en",
+        )
         cur.add(added)
         saveFeeds(cur)
         PressLog.i("settings", "Feed added · ${added.name} · $norm")
         true
     }
     suspend fun removeFeed(id: String) {
-        val cur = feedsFlow.first().filterNot { it.id == id }
-        PressLog.i("settings", "Feed removed · ${feedsFlow.first().firstOrNull { it.id == id }?.name ?: id}")
-        saveFeeds(cur); removeArticlesForFeed(id)
+        val cur = feedsFlow.first()
+        val target = cur.firstOrNull { it.id == id }
+        // Built-in feeds are soft-removed (dismissed) so catalog refreshes never resurrect them;
+        // "Restore built-in catalog" in Settings brings them back. Custom feeds are deleted outright.
+        val next = if (target != null && !target.isCustom) {
+            cur.map { if (it.id == id) it.copy(dismissed = true, enabled = false) else it }
+        } else cur.filterNot { it.id == id }
+        PressLog.i("settings", "Feed removed · ${target?.name ?: id}${if (target != null && !target.isCustom) " (built-in, restorable)" else ""}")
+        saveFeeds(next); removeArticlesForFeed(id)
     }
     suspend fun toggleFeed(id: String, enabled: Boolean) {
-        saveFeeds(feedsFlow.first().map { if (it.id == id) it.copy(enabled = enabled) else it })
-        PressLog.i("settings", "Feed ${if (enabled) "enabled" else "disabled"} · ${feedsFlow.first().firstOrNull { it.id == id }?.name ?: id}")
+        val target = feedsFlow.first().firstOrNull { it.id == id } ?: return
+        if (enabled && !target.isCustom) {
+            val allowed = settingsFlow.first().languageCodes.toSet()
+            if (target.lang.lowercase(Locale.US).take(2) !in allowed) {
+                PressLog.i("settings", "Feed enable blocked · ${target.name}: ${target.lang} is not on the language shortlist")
+                return
+            }
+        }
+        saveFeeds(feedsFlow.first().map { if (it.id == id) it.copy(enabled = enabled, dismissed = if (enabled) false else it.dismissed) else it })
+        PressLog.i("settings", "Feed ${if (enabled) "enabled" else "disabled"} · $target.name")
     }
 
     /**
-     * Turns on built-in feeds for languages the user just shortlisted. Custom feeds and feeds the user
-     * already had enabled are left untouched, so this only ever adds coverage for a newly chosen language.
+     * Turns on built-in feeds for languages the user just shortlisted. Custom feeds, dismissed feeds
+     * and feeds the user already had enabled are left untouched.
      */
     suspend fun enableLanguageFeeds(codes: Collection<String>): Int = withContext(Dispatchers.IO) {
-        val wanted = codes.map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+        val wanted = codes.map { it.trim().lowercase(Locale.US).take(2) }.filter { it.isNotBlank() }.toSet()
         if (wanted.isEmpty()) return@withContext 0
         val cur = feedsFlow.first()
-        val enableIds = cur.filter { !it.isCustom && !it.enabled && it.lang.lowercase() in wanted }.map { it.id }.toSet()
+        val enableIds = cur.filter { !it.isCustom && !it.dismissed && !it.enabled && it.lang.lowercase(Locale.US).take(2) in wanted }.map { it.id }.toSet()
         if (enableIds.isEmpty()) return@withContext 0
         saveFeeds(cur.map { if (it.id in enableIds) it.copy(enabled = true) else it })
         PressLog.i("catalog", "Enabled ${enableIds.size} built-in feed(s) for ${wanted.joinToString(",")}")
@@ -349,52 +454,87 @@ class PressRepository(private val context: Context) {
         } else "granted (not required before Android 13)"
     }.getOrDefault("unknown")
 
-    suspend fun mergeCatalog() = withContext(Dispatchers.IO) {
+    /**
+     * Merges the bundled catalog into the user's library. With [restoreRemoved] true (the Settings
+     * "Restore built-in catalog" button) built-in feeds the user removed come back; otherwise removed
+     * feeds stay removed and only new/missing catalog entries are added.
+     */
+    suspend fun mergeCatalog(restoreRemoved: Boolean = false) = withContext(Dispatchers.IO) {
         val bundled = loadBundledCatalog()
+        val allowed = settingsFlow.first().languageCodes.toSet()
         val cur = feedsFlow.first().toMutableList()
         val byUrl = cur.associateBy { it.url.lowercase() }.toMutableMap()
         var changed = false
         for (f in bundled) {
             val k = f.url.lowercase()
             val existing = byUrl[k]
+            val langOn = f.lang.lowercase(Locale.US).take(2) in allowed
             if (existing == null) {
-                cur.add(f); byUrl[k] = f; changed = true
-            } else if (existing.tags.isEmpty() && f.tags.isNotEmpty()) {
-                val idx = cur.indexOfFirst { it.url.equals(k, true) }
-                if (idx >= 0) {
-                    cur[idx] = existing.copy(tags = f.tags, tardisId = f.tardisId)
-                    byUrl[k] = cur[idx]; changed = true
+                val fresh = f.copy(enabled = f.enabled && langOn, dismissed = false)
+                cur.add(fresh); byUrl[k] = fresh; changed = true
+            } else {
+                var updated = existing
+                if (existing.tags.isEmpty() && f.tags.isNotEmpty()) updated = updated.copy(tags = f.tags, tardisId = f.tardisId)
+                if (!existing.isCustom) {
+                    if (restoreRemoved && existing.dismissed) updated = updated.copy(dismissed = false, enabled = langOn)
+                    if (updated.enabled && !langOn) updated = updated.copy(enabled = false)
+                }
+                if (updated != existing) {
+                    val idx = cur.indexOfFirst { it.url.equals(k, true) }
+                    if (idx >= 0) { cur[idx] = updated; byUrl[k] = updated; changed = true }
                 }
             }
         }
         if (changed) saveFeeds(cur)
-        PressLog.i("catalog", if (changed) "Catalog merged from bundled catalog" else "Catalog already up to date")
+        PressLog.i("catalog", if (changed) "Catalog merged from bundled catalog${if (restoreRemoved) " (restored removed built-ins)" else ""}" else "Catalog already up to date")
         changed
     }
 
     suspend fun importOpml(uriText: String): Int = withContext(Dispatchers.IO) {
-        val urls = parseOpml(uriText)
+        val entries = parseOpml(uriText)
         var added = 0
         val cur = feedsFlow.first().toMutableList()
-        for ((name, url) in urls) {
-            val norm = normalizeUrl(url) ?: continue
-            if (cur.any { it.url.equals(norm, true) }) continue
-            cur.add(Feed(name = name.ifBlank { guessName(norm) }, url = norm, group = "Imported", isCustom = true))
-            added++
+        val allowed = settingsFlow.first().languageCodes.toSet()
+        for (e in entries) {
+            val norm = normalizeUrl(e.url) ?: continue
+            val idx = cur.indexOfFirst { it.url.equals(norm, true) }
+            if (idx < 0) {
+                cur.add(
+                    Feed(
+                        name = e.name.ifBlank { guessName(norm) }, url = norm, group = e.group.ifBlank { "Imported" },
+                        kind = e.kind, lang = PressLanguages.find(e.lang)?.code ?: "en", isCustom = true, enabled = true,
+                    )
+                )
+                added++
+            } else {
+                // Importing a feed that is already in the library restores it if it was removed or switched off.
+                val ex = cur[idx]
+                if (ex.dismissed || !ex.enabled) {
+                    cur[idx] = ex.copy(dismissed = false, enabled = ex.isCustom || ex.lang.lowercase(Locale.US).take(2) in allowed)
+                    added++
+                } else if (ex.isCustom && (ex.kind != e.kind || ex.lang != (PressLanguages.find(e.lang)?.code ?: ex.lang))) {
+                    cur[idx] = ex.copy(kind = e.kind, lang = PressLanguages.find(e.lang)?.code ?: ex.lang)
+                }
+            }
         }
         if (added > 0) saveFeeds(cur)
-        PressLog.i("settings", "OPML import · $added new feed(s)")
+        PressLog.i("settings", "OPML import · $added new/restored feed(s) from ${entries.size} entries")
         added
     }
 
     suspend fun exportOpml(): String = withContext(Dispatchers.IO) {
-        val feeds = feedsFlow.first()
+        val feeds = feedsFlow.first().filter { !it.dismissed }
         PressLog.i("settings", "OPML export · ${feeds.size} feeds")
         buildString {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\"><head><title>Tricklenet Planetary Press feeds</title></head><body>\n")
-            feeds.groupBy { it.group }.forEach { (group, list) ->
-                append("  <outline text=\"${esc(group)}\">\n")
-                list.forEach { f -> append("    <outline type=\"rss\" text=\"${esc(f.name)}\" title=\"${esc(f.name)}\" xmlUrl=\"${esc(f.url)}\"/>\n") }
+            feeds.groupBy { it.group.ifBlank { "My feeds" } }.forEach { (group, list) ->
+                append("  <outline text=\"${esc(group)}\" title=\"${esc(group)}\">\n")
+                list.forEach { f ->
+                    append("    <outline type=\"rss\" text=\"${esc(f.name)}\" title=\"${esc(f.name)}\" xmlUrl=\"${esc(f.url)}\"")
+                    append(" tricklenetKind=\"${if (f.kind == FeedKind.PODCAST) "podcast" else "article"}\"")
+                    append(" tricklenetLang=\"${esc(f.lang)}\" tricklenetGroup=\"${esc(f.group)}\"")
+                    append(" tricklenetEnabled=\"${f.enabled}\"/>\n")
+                }
                 append("  </outline>\n")
             }
             append("</body></opml>\n")
@@ -623,8 +763,12 @@ class PressRepository(private val context: Context) {
             PressLog.i("sync", "Skipped: Wi-Fi-only refresh is on and network is metered")
             return@withContext RefreshReport(0, 0, 0, 0, "Wi-Fi only refresh is on — connect to Wi-Fi or change Settings")
         }
-        val feeds = feedsFlow.first().filter { it.enabled }
-        PressLog.i("sync", "Refresh start · ${feeds.size} enabled feeds · mode=${settings.dataMode.name}")
+        val allowed = settings.languageCodes.toSet()
+        // Hard language gate: built-in feeds for languages not on the user's shortlist are never fetched,
+        // even if a stale enabled flag survived from an older build.
+        val feeds = feedsFlow.first().filter { it.enabled && !it.dismissed && (it.isCustom || it.lang.lowercase(Locale.US).take(2) in allowed) }
+        val skipped = feedsFlow.first().count { it.enabled && !it.dismissed } - feeds.size
+        PressLog.i("sync", "Refresh start · ${feeds.size} enabled feeds" + (if (skipped > 0) " ($skipped skipped: language off shortlist)" else "") + " · mode=${settings.dataMode.name}")
         val curArticles = articlesFlow.first().toMutableList()
         val byId = curArticles.associateBy { it.id }.toMutableMap()
         var ok = 0; var fail = 0; var added = 0; var bytes = 0L
@@ -698,6 +842,11 @@ class PressRepository(private val context: Context) {
             return@withContext RefreshReport(0, 0, 0, 0, "Wi-Fi only refresh is on — connect to Wi-Fi or change Settings")
         }
         val feed = feedsFlow.first().find { it.id == feedId } ?: return@withContext RefreshReport(0,1,0,0, "Feed not found")
+        val allowed = settings.languageCodes.toSet()
+        if (!feed.isCustom && feed.lang.lowercase(Locale.US).take(2) !in allowed) {
+            PressLog.i("sync", "Skipped feed refresh: ${feed.name} (${feed.lang} is not on the language shortlist)")
+            return@withContext RefreshReport(0, 1, 0, 0, "${PressLanguages.englishName(feed.lang)} is not on your language shortlist — add it in Settings → Languages")
+        }
         var res = fetchFeed(feed, settings, force)
         val updatedFeeds = feedsFlow.first().toMutableList()
         val idx = updatedFeeds.indexOfFirst { it.id == feed.id }
@@ -1003,27 +1152,60 @@ class PressRepository(private val context: Context) {
         val arr = JSONArray(json); (0 until arr.length()).mapNotNull { runCatching { arr.getJSONObject(it).toArticle() }.getOrNull() }
     }.getOrDefault(emptyList())
 
-    private fun parseOpml(text: String): List<Pair<String, String>> {
-        val out = mutableListOf<Pair<String, String>>()
-        val re = Regex("""<outline\b([^>]+)>""", RegexOption.IGNORE_CASE)
-        for (m in re.findAll(text)) {
+    /**
+     * Parses OPML (or a plain list of URLs). Group outlines become the feed group, and our exported
+     * tricklenetKind/tricklenetLang/tricklenetGroup attributes keep podcasts and languages intact.
+     */
+    private fun parseOpml(text: String): List<OpmlEntry> {
+        val out = mutableListOf<OpmlEntry>()
+        fun attr(attrs: String, name: String): String? =
+            Regex("""\b$name=["']([^"']*)["']""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.let { decodeXml(it) }?.trim()
+        var currentGroup = "Imported"
+        val outlineRe = Regex("""<outline\b([^>]*?)(/?)>""", RegexOption.IGNORE_CASE)
+        var lastEnd = 0
+        for (m in outlineRe.findAll(text)) {
+            val between = text.substring(lastEnd, m.range.first)
+            if (between.contains("</outline>", ignoreCase = true)) { currentGroup = "Imported"; lastEnd = m.range.last + 1 }
             val attrs = m.groupValues[1]
-            val url = Regex("""xmlUrl=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.trim() ?: continue
-            val name = Regex("""title=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.trim()
-                ?: Regex("""text=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)?.trim().orEmpty()
-            if (url.startsWith("http")) out.add(decodeXml(name) to decodeXml(url))
+            val selfClosing = m.groupValues[2] == "/" || attrs.trimEnd().endsWith("/")
+            val url = attr(attrs, "xmlUrl") ?: attr(attrs, "xmlurl")
+            if (url == null) {
+                val groupName = attr(attrs, "text") ?: attr(attrs, "title")
+                if (!groupName.isNullOrBlank()) currentGroup = groupName
+            } else if (url.startsWith("http", ignoreCase = true)) {
+                val name = attr(attrs, "title") ?: attr(attrs, "text") ?: ""
+                val kind = when (attr(attrs, "tricklenetKind")?.lowercase(Locale.US)) {
+                    "podcast" -> FeedKind.PODCAST
+                    "article" -> FeedKind.ARTICLE
+                    else -> {
+                        val t = attr(attrs, "type")?.lowercase(Locale.US) ?: ""
+                        if (t == "podcast" || t == "audio") FeedKind.PODCAST else FeedKind.ARTICLE
+                    }
+                }
+                val lang = attr(attrs, "tricklenetLang") ?: attr(attrs, "lang") ?: ""
+                val group = attr(attrs, "tricklenetGroup") ?: attr(attrs, "category") ?: currentGroup
+                out.add(OpmlEntry(name = name, url = url, group = group.ifBlank { "Imported" }, kind = kind, lang = PressLanguages.find(lang)?.code ?: "en"))
+            }
+            if (!selfClosing && url == null) { /* group outline stays open until </outline> */ }
+            lastEnd = m.range.last + 1
         }
         if (out.isEmpty()) {
             text.lineSequence().forEach { line ->
-                val l = line.trim(); if (l.startsWith("http")) out.add(guessName(l) to l)
+                val l = line.trim()
+                if (l.startsWith("http://") || l.startsWith("https://")) out.add(OpmlEntry(name = guessName(l), url = l, group = "Imported"))
             }
         }
         return out
     }
 
-    suspend fun markListened(id: String, listened: Boolean = true) = withContext(Dispatchers.IO) {
+    suspend fun markListened(id: String, listened: Boolean = true) = markListened(listOf(id), listened)
+
+    /** Marks one story or a whole duplicate group (same news from several providers) as listened. */
+    suspend fun markListened(ids: Collection<String>, listened: Boolean = true) = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext
+        val wanted = ids.toSet()
         context.pressDataStore.edit { prefs ->
-            val list = parseArticles(prefs[KEY_ARTICLES] ?: "[]").map { if (it.id == id) it.copy(listened = listened) else it }
+            val list = parseArticles(prefs[KEY_ARTICLES] ?: "[]").map { if (it.id in wanted) it.copy(listened = listened) else it }
             prefs[KEY_ARTICLES] = JSONArray(list.map { it.toJson() }).toString()
         }
     }

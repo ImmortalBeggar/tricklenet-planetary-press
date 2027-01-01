@@ -4,6 +4,13 @@
 
 Sister app to [Tricklenet Planetary Radio](https://github.com/ImmortalBeggar/tricklenet-planetary-radio), [Tricklenet Planetary TV](https://github.com/ImmortalBeggar/tricklenet-world-tv), and [TARDIS 4.0.6](https://github.com/ImmortalBeggar/tardis).
 
+**v1.5.1 — Strict language shortlist, source management, same-story grouping across providers:**
+
+- **Languages now obey the shortlist strictly** — removing a language in Settings → Languages switches its built-in feeds off, drops its cached non-saved stories and queued items, hides its shows and episodes, and stops all future syncing. Adding a language switches its built-in feeds back on. Stale enabled flags from older builds are repaired on launch, and custom feeds you added yourself are never touched. Saved stories are kept.
+- **Source management parity with Planetary Radio** — add a feed with its type (news/article or podcast) and language, remove a feed or podcast show from your shelf, restore removed built-in feeds with “Restore built-in catalog”, and keep full per-feed enable/disable, refresh and delete. Podcast show cards now carry a remove button, and the Library feed list respects the language shortlist.
+- **Richer OPML import/export** — exported OPML now carries each feed's type, language, group and enabled state (via `tricklenetKind` / `tricklenetLang` / `tricklenetGroup` / `tricklenetEnabled`, plus standard `type="rss"` and group outlines). Import reads those back, recognises podcast/audio types and group outlines, restores removed feeds and dedupes by URL.
+- **One entry per news item per language** — the same story reported by several providers is collapsed into a single Stations entry with a collapsible **“Also covered by N other providers”** bar listing the other outlets and their reports on demand. Grouping matches across different feeds by canonical link (tracking parameters stripped), identical headline, headline token similarity, or a character-bigram fallback for CJK/Thai and unspaced scripts. The primary report prefers unread, saved and illustrated stories; playing one report marks its duplicates as covered and keeps the queue to one item per story.
+
 **v1.5.0 — World podcast shelf, podcast search, Share, offline downloads, queue manager, playback modes:**
 
 - **World podcast shelf** — 60 podcast shows across 29 languages ship in the catalog (54 newly verified world shows from SBS, BBC, RFI, NHK, MBC, CBN, Sveriges Radio, Thyma, Asharq Al-Awsat and more). Every show in the library now appears in the Podcasts tab even before its episodes are cached — the old "only 2 podcasts show" bug is fixed. Tap a show to switch it on and fetch its episodes; off shows stay listed with an Off badge and episode counts.
@@ -51,7 +58,8 @@ Planetary Press is a lean-back text streamer: pick a station (a feed or a topic)
 - **Offline exports & sharing** — share any story with its title and link, and export saved stories as `.txt` or `.epub`.
 - **Queue & playback modes** — queue sheet with reorder/remove/jump/clear, Add to queue and Play next, and Serial / Repeat one / Loop / Shuffle modes cycled from the shuffle control.
 - **Your own feeds** — add a feed URL, import/export OPML, share a link from your browser to Planetary Press.
-- **Feed health** — last sync, last error, enable/disable, refresh per feed, remove.
+- **Feed health** — last sync, last error, enable/disable, refresh per feed, remove; OPML import/export with type, language, group and enabled state.
+- **Same-story grouping** — duplicate reports of one news item across providers collapse into one entry per language with an expandable list of other providers.
 - **Saved stories** — bookmark items for later (kept when clearing cache).
 - **Looks good** — Dark / AMOLED / Light themes, editorial type, Now Playing desk with transcript.
 

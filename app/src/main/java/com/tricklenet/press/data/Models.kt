@@ -44,6 +44,9 @@ data class Feed(
     val isCustom: Boolean = false,
     val tags: List<String> = emptyList(),
     val tardisId: String = "",
+    // True when the user removed this built-in feed from their library. Kept (not deleted) so catalog
+    // refreshes never resurrect it; "Restore built-in catalog" clears it.
+    val dismissed: Boolean = false,
 )
 
 data class Article(
@@ -92,6 +95,15 @@ fun JSONObject.toDownload(): DownloadInfo = DownloadInfo(
     downloadedAt = optLong("downloadedAt", 0L), url = optString("url"), title = optString("title"),
     feedName = optString("feedName"), durationSec = optInt("durationSec", 0),
 )
+/** One feed entry parsed from OPML / plain URL list. */
+data class OpmlEntry(
+    val name: String = "",
+    val url: String = "",
+    val group: String = "Imported",
+    val kind: FeedKind = FeedKind.ARTICLE,
+    val lang: String = "en",
+)
+
 /** A podcast show returned by the online podcast directory (iTunes Search API). */
 data class PodcastHit(
     val name: String = "",
@@ -128,6 +140,7 @@ fun Feed.toJson(): JSONObject = JSONObject().apply {
     put("etag", etag); put("lastModified", lastModified); put("lastFetched", lastFetched)
     put("lastSuccess", lastSuccess); put("lastError", lastError); put("bytesFetched", bytesFetched)
     put("fallbacks", JSONArray(fallbacks)); put("tags", JSONArray(tags)); put("tardisId", tardisId)
+    put("dismissed", dismissed)
 }
 fun JSONObject.toFeed(): Feed = Feed(
     id = optString("id", UUID.randomUUID().toString()),
@@ -147,6 +160,7 @@ fun JSONObject.toFeed(): Feed = Feed(
     isCustom = optBoolean("isCustom", false),
     tags = optJSONArray("tags")?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
     tardisId = optString("tardisId", ""),
+    dismissed = optBoolean("dismissed", false),
 )
 fun Article.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("feedId", feedId); put("feedName", feedName); put("title", title); put("link", link)

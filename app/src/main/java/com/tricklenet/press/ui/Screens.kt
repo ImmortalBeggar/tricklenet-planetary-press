@@ -138,6 +138,8 @@ import com.tricklenet.press.data.DataMode
 import com.tricklenet.press.data.DownloadInfo
 import com.tricklenet.press.data.Feed
 import com.tricklenet.press.data.FeedKind
+import com.tricklenet.press.data.NewsGroup
+import com.tricklenet.press.data.NewsGrouper
 import com.tricklenet.press.data.PlaybackMode
 import com.tricklenet.press.data.PodcastHit
 import com.tricklenet.press.data.PressLanguages
@@ -430,6 +432,7 @@ fun StationsTab(
     languages: List<String>, selectedLang: String, onSelectLang: (String) -> Unit,
     query: String, onQueryChange: (String) -> Unit,
     articles: List<Article>, feeds: List<Feed>,
+    articleGroups: List<NewsGroup> = emptyList(),
     repo: PressRepository, settings: PressSettings,
     refreshBusy: Boolean, refreshMsg: String?,
     onRefresh: () -> Unit, onPlayStation: () -> Unit, onCycleMode: () -> Unit,
@@ -441,8 +444,13 @@ fun StationsTab(
     downloadProgress: Map<String, Float> = emptyMap(),
 ) {
     var visibleCount by remember { mutableIntStateOf(PAGE_SIZE) }
-    LaunchedEffect(selectedGroup, selectedLang, query) { visibleCount = PAGE_SIZE }
+    var expandedGroups by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(selectedGroup, selectedLang, query) { visibleCount = PAGE_SIZE; expandedGroups = emptySet() }
     val feedById = remember(feeds) { feeds.associateBy { it.id } }
+    // One entry per news item per language; extra providers stay collapsed under the primary story.
+    val displayGroups = remember(articleGroups, articles) {
+        if (articleGroups.isNotEmpty()) articleGroups else articles.map { NewsGroup(it) }
+    }
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Bg2, Color.Transparent))).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -515,26 +523,75 @@ fun StationsTab(
                 }
             }
         }
-        item { SectionHeader("Latest dispatches", "${articles.size} stories") }
-        if (articles.isEmpty()) {
+        item {
+            val reports = displayGroups.sumOf { it.size }
+            SectionHeader(
+                "Latest dispatches",
+                if (reports > displayGroups.size) "${displayGroups.size} stories · $reports reports grouped" else "${displayGroups.size} stories",
+            )
+        }
+        if (displayGroups.isEmpty()) {
             item {
                 EmptyCard(
                     "No stories here yet",
-                    if (selectedLang != "ALL") "Nothing cached for ${PressLanguages.englishName(selectedLang)} yet. Tap Sync feeds — or open Settings → Languages to add a language and switch on its built-in feeds. Podcast episodes live on the Podcasts page."
+                    if (selectedLang != "ALL") "Nothing cached for ${PressLanguages.englishName(selectedLang)} yet. Tap Sync feeds — or open Settings → Languages to add the language, which switches on its built-in feeds. Podcast episodes live on the Podcasts page."
                     else "Tap Sync feeds to fetch the latest headlines. Works best when you sync once on Wi-Fi, then listen offline on slow networks. Podcast episodes live on the Podcasts page."
                 )
             }
         } else {
-            items(articles.take(visibleCount), key = { it.id }) { article ->
-                ArticleCard(
-                    article = article, feed = feedById[article.feedId], repo = repo, settings = settings,
-                    onOpen = { onOpen(article) }, onPlay = { onPlay(article) }, onSave = { onSave(article) },
-                    download = downloads[article.id], downloadProgress = downloadProgress[article.id],
-                    onDownload = { actions.onDownload(article) }, onDeleteDownload = { actions.onDeleteDownload(article) },
-                    onShare = { actions.onShare(article) }, onAddToQueue = { actions.onAddToQueue(article) },
-                )
+            items(displayGroups.take(visibleCount), key = { it.primary.id }) { group ->
+                val article = group.primary
+                val expanded = article.id in expandedGroups
+                Column {
+                    ArticleCard(
+                        article = article, feed = feedById[article.feedId], repo = repo, settings = settings,
+                        onOpen = { onOpen(article) }, onPlay = { onPlay(article) }, onSave = { onSave(article) },
+                        download = downloads[article.id], downloadProgress = downloadProgress[article.id],
+                        onDownload = { actions.onDownload(article) }, onDeleteDownload = { actions.onDeleteDownload(article) },
+                        onShare = { actions.onShare(article) }, onAddToQueue = { actions.onAddToQueue(article) },
+                    )
+                    if (group.size > 1) {
+                        val others = group.duplicates
+                        val names = others.map { it.feedName.ifBlank { feedById[it.feedId]?.name ?: "Another provider" } }.distinct()
+                        val barInteraction = remember(article.id) { MutableInteractionSource() }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AccentSoft.copy(alpha = 0.55f))
+                                .pressFeedback(barInteraction, 0.98f)
+                                .clickable(interactionSource = barInteraction, indication = LocalIndication.current) {
+                                    expandedGroups = if (expanded) expandedGroups - article.id else expandedGroups + article.id
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Language, null, tint = Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (expanded) "Also covered by ${others.size} other provider${if (others.size == 1) "" else "s"} — tap to hide"
+                                    else "Also covered by ${others.size} other provider${if (others.size == 1) "" else "s"} — tap to show",
+                                    color = Accent, style = MaterialTheme.typography.labelMedium,
+                                )
+                                Text(names.joinToString(" · "), color = InkMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (expanded) "Hide other reports" else "Show other reports", tint = Accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    if (group.size > 1 && expanded) {
+                        group.duplicates.forEach { dup ->
+                            ArticleCard(
+                                article = dup, feed = feedById[dup.feedId], repo = repo, settings = settings,
+                                onOpen = { onOpen(dup) }, onPlay = { onPlay(dup) }, onSave = { onSave(dup) },
+                                download = downloads[dup.id], downloadProgress = downloadProgress[dup.id],
+                                onDownload = { actions.onDownload(dup) }, onDeleteDownload = { actions.onDeleteDownload(dup) },
+                                onShare = { actions.onShare(dup) }, onAddToQueue = { actions.onAddToQueue(dup) },
+                            )
+                        }
+                    }
+                }
             }
-            item { LoadMoreRow(shown = visibleCount, total = articles.size, unit = "stories") { visibleCount = (visibleCount + PAGE_SIZE).coerceAtMost(articles.size) } }
+            item { LoadMoreRow(shown = visibleCount, total = displayGroups.size, unit = "stories") { visibleCount = (visibleCount + PAGE_SIZE).coerceAtMost(displayGroups.size) } }
         }
     }
 }
@@ -559,6 +616,7 @@ fun PodcastsTab(
     onPlay: (Article, List<Article>) -> Unit, onPlayAll: (List<Article>) -> Unit,
     onOpen: (Article) -> Unit, onSave: (Article) -> Unit,
     onRefreshFeed: (Feed) -> Unit = {},
+    onRemoveFeed: (Feed) -> Unit = {},
     actions: StoryActions = StoryActions(),
     downloads: Map<String, DownloadInfo> = emptyMap(),
     downloadProgress: Map<String, Float> = emptyMap(),
@@ -579,16 +637,23 @@ fun PodcastsTab(
         allArticles.filter { a -> a.feedId in podcastFeedIds && !a.audioUrl.isNullOrBlank() }.groupingBy { it.feedId }.eachCount()
     }
     val q = query.trim().lowercase()
+    // Strict language contract: built-in shows and episodes outside the shortlist never appear.
+    val allowedLangs = remember(languages) { languages.map { it.lowercase().take(2) }.toSet() }
+    fun shortlisted(f: Feed?, a: Article? = null): Boolean {
+        if (f != null) return f.isCustom || f.lang.lowercase().take(2) in allowedLangs
+        val code = a?.lang?.lowercase()?.take(2) ?: return false
+        return code in allowedLangs
+    }
     val podcasts = allArticles.filter { a ->
         val f = feedById[a.feedId]
         val isPodcast = !a.audioUrl.isNullOrBlank() || a.feedId in podcastFeedIds || f?.kind == FeedKind.PODCAST
         val langOk = selectedLang == "ALL" || a.lang.equals(selectedLang, true) || f?.lang.equals(selectedLang, true)
         val showOk = selectedShow == "All shows" || a.feedName == selectedShow || a.feedId == selectedShow
         val searchOk = q.isBlank() || listOf(a.title, a.summary, a.feedName, a.author).any { it.contains(q, true) } || (f?.tags?.any { it.contains(q, true) } == true)
-        isPodcast && langOk && showOk && searchOk
+        isPodcast && shortlisted(f, a) && (f == null || f.enabled) && langOk && showOk && searchOk
     }.sortedByDescending { if (it.published > 0) it.published else it.fetchedAt }
-    val shelfFeeds = remember(podcastFeeds, selectedLang, episodeCounts, feeds) {
-        podcastFeeds.filter { selectedLang == "ALL" || it.lang.equals(selectedLang, true) }
+    val shelfFeeds = remember(podcastFeeds, selectedLang, episodeCounts, feeds, allowedLangs) {
+        podcastFeeds.filter { shortlisted(it) && (selectedLang == "ALL" || it.lang.equals(selectedLang, true)) }
             .sortedWith(compareByDescending<Feed> { it.enabled }.thenByDescending { episodeCounts[it.id] ?: 0 }.thenBy { it.name })
     }
     val showNames = remember(shelfFeeds) { shelfFeeds.map { it.name }.distinct() }
@@ -704,6 +769,13 @@ fun PodcastsTab(
                                             f.lastError != null -> Icon(Icons.Rounded.ErrorOutline, "Sync issue", tint = Danger, modifier = Modifier.size(15.dp))
                                             enabled -> Icon(Icons.Rounded.CheckCircle, "On", tint = Good, modifier = Modifier.size(15.dp))
                                         }
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            if (f.isCustom) "Remove ${f.name}" else "Remove ${f.name} from shelf",
+                                            tint = InkMuted,
+                                            modifier = Modifier.size(15.dp).clip(RoundedCornerShape(6.dp)).clickable { onRemoveFeed(f) },
+                                        )
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(f.name, color = Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1845,7 +1917,7 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
                 onChange(settings.copy(languages = PressLanguages.normalizeList(next)))
             }
             Text(
-                "Your shortlist drives the language chips on Stations and Podcasts. Switching a language on also switches on its built-in feeds from the bundled catalog (80 stations across 39 languages); switching it off leaves the feeds in your Library, disabled, so you can re-enable them any time.",
+                "Your shortlist strictly controls what Planetary Press shows and fetches. Adding a language switches on its built-in feeds from the bundled catalog (134 feeds across 45 languages); removing a language switches those feeds off, stops syncing them and hides their stories and shows (saved stories are kept). Custom feeds you added yourself are never affected.",
                 color = InkDim, style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(10.dp))
@@ -1958,7 +2030,7 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
             Spacer(Modifier.height(4.dp))
             Text("A low-network text radio by Gorky Abrol (Immortal Beggar). Reads RSS/news like a radio station using your phone's built-in TTS.", color = InkDim, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            Text("v1.5.0 · 60 world podcast shows across 29 languages plus world-wide podcast search (iTunes directory) and direct RSS add, TARDIS-style share, one-tap offline episode downloads with a Downloads shelf, a full queue manager (reorder, remove, jump, clear, play next), and a music-player playback-mode cycle (Serial → Repeat one → Loop → Shuffle) on the Stations, Now Playing and mini-player controls. Smarter article extraction strips navigation, promos and boilerplate. Includes v1.4.0's language shortlist and 134 bundled feeds across 45 languages, v1.3.0's Doctor tab: diagnostics, feed probing, persistent logs, report sharing and TTS checks, plus offline story thumbnails, fixed sync after cache clear and pressed feedback.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+            Text("v1.5.1 · Strict language shortlist (removing a language switches its feeds off, stops syncing and hides its stories and shows), Tricklenet Planetary Radio-style source management (add news or podcast feeds with type and language, remove/restore feeds and podcast shows, richer OPML import/export with type, language, group and enabled state), and same-story grouping across providers: one entry per news item per language with a collapsible “Also covered by N other providers” list on demand. Includes v1.5.0's 60 world podcast shows across 29 languages, world-wide podcast search, Share, offline downloads, queue manager and playback modes, plus v1.4.0's 134 bundled feeds across 45 languages and the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text("Sister app to Tricklenet Planetary Radio & Tricklenet Planetary TV.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
         }
