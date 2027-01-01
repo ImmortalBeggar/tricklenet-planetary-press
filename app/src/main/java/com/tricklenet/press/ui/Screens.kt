@@ -1975,15 +1975,24 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
         }
 
         SettingsCard("Listening") {
-            var rate by remember { mutableStateOf(settings.speechRate) }
             var showAdvanced by remember { mutableStateOf(false) }
-            LaunchedEffect(settings.speechRate) { rate = settings.speechRate }
-            Text("Reading speed: ${"%.2f".format(rate)}x", color = Ink)
-            Slider(
-                value = rate, onValueChange = { rate = it },
-                onValueChangeFinished = { onChange(settings.copy(speechRate = rate)) },
-                valueRange = 0.6f..1.8f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-            )
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2.copy(alpha = 0.6f))
+                    .clickable { showAdvanced = !showAdvanced }.padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (showAdvanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Accent)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Voice & speech settings", color = Ink, style = MaterialTheme.typography.titleSmall)
+                    Text(voiceSettingsSummary(settings), color = InkMuted, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Rounded.GraphicEq, null, tint = Accent, modifier = Modifier.size(18.dp))
+            }
+            AnimatedVisibility(visible = showAdvanced) {
+                VoiceAdvancedPanel(settings, onChange)
+            }
+            Spacer(Modifier.height(10.dp))
             RowToggle("Auto-advance to next story", settings.autoAdvance) { onChange(settings.copy(autoAdvance = it)) }
             Spacer(Modifier.height(8.dp))
             Text("Stop after this many stories", color = InkDim, style = MaterialTheme.typography.bodySmall)
@@ -1997,23 +2006,6 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
                         colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
                     )
                 }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card2.copy(alpha = 0.6f))
-                    .clickable { showAdvanced = !showAdvanced }.padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (showAdvanced) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Accent)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Advanced voice settings", color = Ink, style = MaterialTheme.typography.titleSmall)
-                    Text(voiceSettingsSummary(settings), color = InkMuted, style = MaterialTheme.typography.bodySmall)
-                }
-                Icon(Icons.Rounded.GraphicEq, null, tint = Accent, modifier = Modifier.size(18.dp))
-            }
-            AnimatedVisibility(visible = showAdvanced) {
-                VoiceAdvancedPanel(settings, onChange)
             }
         }
 
@@ -2088,7 +2080,7 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
             Spacer(Modifier.height(4.dp))
             Text("A low-network text radio by Gorky Abrol (Immortal Beggar). Reads RSS/news like a radio station using your phone's built-in TTS.", color = InkDim, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            Text("v1.5.3 · GitHub update checker with in-app update dialog + broadcast message banner (mirrors Tricklenet Planetary Radio), Settings → Updates with installed version/build and upgrade guidance, and a Support the project card asking for a GitHub star and feedback. Includes v1.5.2's collapsible Advanced voice settings (Auto/Female/Male voice type and exact device TTS voice per shortlisted language, offline-first fallback), v1.5.1's strict language shortlist, source management and same-story grouping across providers, v1.5.0's 60 world podcast shows across 29 languages, world-wide podcast search, Share, offline downloads, queue manager and playback modes, plus v1.4.0's 134 bundled feeds across 45 languages and the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
+            Text("v1.5.4 · Natural Android system voice by default: Planetary Press follows your phone's own Text-to-speech voice, speech rate and pitch instead of overriding them, keeps the voice stable per language (no automatic female/male switching), and offers an optional exact device-voice pin per shortlisted language plus a shortcut to Android's Text-to-speech settings. Includes v1.5.3's GitHub update checker, update dialog, broadcast banner, Updates card and star request; v1.5.2's collapsible advanced voice panel; v1.5.1's strict language shortlist, source management and same-story grouping; v1.5.0's world podcast shelf, search, Share, downloads, queue manager and playback modes; and v1.4.0's 134 bundled feeds across 45 languages plus the Doctor tab.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text("Sister app to Tricklenet Planetary Radio & Tricklenet Planetary TV.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
         }
@@ -2097,22 +2089,17 @@ fun SettingsTab(settings: PressSettings, onChange: (PressSettings) -> Unit, onCl
 }
 
 private fun voiceSettingsSummary(settings: PressSettings): String {
-    val gender = when (settings.ttsVoiceGender) {
-        "female" -> "Female"
-        "male" -> "Male"
-        else -> "Auto"
-    }
     val pinned = settings.ttsVoices.size
-    return if (pinned > 0) {
-        "$gender voice type · $pinned language voice${if (pinned == 1) "" else "s"} pinned · pitch ${"%.2f".format(settings.pitch)}"
-    } else {
-        "$gender voice type · system voice per language · pitch ${"%.2f".format(settings.pitch)}"
-    }
+    val voice = if (pinned == 0) "Android system voice" else "$pinned pinned language voice${if (pinned == 1) "" else "s"}"
+    val pace = if (settings.ttsUseSystemPitchRate) "system speed & pitch" else "app speed ${"%.2f".format(settings.speechRate)}x · pitch ${"%.2f".format(settings.pitch)}"
+    return "$voice · $pace"
 }
 
 /**
- * Collapsible advanced TTS controls: male/female voice preference, an exact device voice per
- * language, pitch and pause. Lives inside the Listening card so the common controls stay simple.
+ * Collapsible voice controls. By default Planetary Press never overrides Android's own voice,
+ * speed or pitch — it calls setLanguage() and lets the system TTS engine pick its default voice
+ * (the same voice configured in Android Settings → Accessibility → Text-to-speech output).
+ * Pinning an exact device voice is opt-in per language, so the voice can never drift on its own.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -2123,36 +2110,66 @@ private fun VoiceAdvancedPanel(settings: PressSettings, onChange: (PressSettings
     LaunchedEffect(shortlist) {
         if (selectedLang !in shortlist) selectedLang = shortlist.firstOrNull() ?: "en"
     }
+    var rate by remember { mutableStateOf(settings.speechRate) }
     var pitch by remember { mutableStateOf(settings.pitch) }
     var pause by remember { mutableStateOf(settings.sentencePauseMs) }
+    LaunchedEffect(settings.speechRate) { rate = settings.speechRate }
     LaunchedEffect(settings.pitch) { pitch = settings.pitch }
     LaunchedEffect(settings.sentencePauseMs) { pause = settings.sentencePauseMs }
     var voices by remember { mutableStateOf<List<TtsVoiceOption>?>(null) }
-    LaunchedEffect(Unit) {
-        voices = runCatching { TtsVoiceCatalog.list(ctx) }.getOrDefault(emptyList())
-    }
 
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Text("Voice type (all languages)", color = Ink, style = MaterialTheme.typography.labelMedium)
+        Text("Voice", color = Ink, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("auto" to "Auto", "female" to "Female", "male" to "Male").forEach { (value, label) ->
-                FilterChip(
-                    selected = settings.ttsVoiceGender == value,
-                    onClick = { onChange(settings.copy(ttsVoiceGender = value)) },
-                    label = { Text(label) },
-                    colors = FilterChipDefaults.filterChipColors(containerColor = Card2, selectedContainerColor = AccentSoft, labelColor = InkDim, selectedLabelColor = Accent),
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Card2.copy(alpha = 0.5f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Android system voice", color = Ink, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "Recommended. Uses the default voice, speed and pitch from your phone's Text-to-speech settings, so each device sounds natural and the voice stays consistent.",
+                    color = InkMuted, style = MaterialTheme.typography.bodySmall,
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Text("Active", color = Good, style = MaterialTheme.typography.labelSmall)
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                runCatching { ctx.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS")) }
+                    .onFailure { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) } }
+            },
+            shape = RoundedCornerShape(12.dp),
+        ) { Text("Open Android Text-to-speech settings", color = InkDim) }
+        Spacer(Modifier.height(4.dp))
         Text(
-            "Prefers a female or male system voice wherever the TTS engine offers one. Offline voices are always chosen before network voices, because Planetary Press is built for low networks.",
+            "Change engine, language, voice, speech rate or pitch there — Planetary Press follows those settings for every story.",
             color = InkMuted, style = MaterialTheme.typography.bodySmall,
         )
 
-        Spacer(Modifier.height(12.dp))
-        Text("Device voice per language", color = Ink, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(10.dp))
+        RowToggle("Use Android's speech rate & pitch", settings.ttsUseSystemPitchRate) { onChange(settings.copy(ttsUseSystemPitchRate = it)) }
+        if (!settings.ttsUseSystemPitchRate) {
+            Spacer(Modifier.height(4.dp))
+            Text("App reading speed: ${"%.2f".format(rate)}x", color = Ink, style = MaterialTheme.typography.bodySmall)
+            Slider(
+                value = rate, onValueChange = { rate = it },
+                onValueChangeFinished = { onChange(settings.copy(speechRate = rate)) },
+                valueRange = 0.6f..1.8f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
+            )
+            Text("App pitch: ${"%.2f".format(pitch)}", color = Ink, style = MaterialTheme.typography.bodySmall)
+            Slider(
+                value = pitch, onValueChange = { pitch = it },
+                onValueChangeFinished = { onChange(settings.copy(pitch = pitch)) },
+                valueRange = 0.8f..1.3f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("Pinned device voice per language (optional)", color = Ink, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             shortlist.forEach { code ->
@@ -2167,13 +2184,16 @@ private fun VoiceAdvancedPanel(settings: PressSettings, onChange: (PressSettings
         Spacer(Modifier.height(4.dp))
         val loaded = voices
         if (loaded == null) {
+            LaunchedEffect(selectedLang) {
+                if (voices == null) voices = runCatching { TtsVoiceCatalog.list(ctx) }.getOrDefault(emptyList())
+            }
             Text("Loading device voices…", color = InkMuted, style = MaterialTheme.typography.bodySmall)
         } else {
             val langVoices = loaded.filter { it.language.equals(selectedLang, true) }
             val pinned = settings.ttsVoices[selectedLang]
             VoiceOptionRow(
-                title = "Automatic — use my voice type preference",
-                subtitle = "Best available offline voice for ${PressLanguages.englishName(selectedLang)}",
+                title = "Android system default",
+                subtitle = "Follows your phone's TTS settings for ${PressLanguages.englishName(selectedLang)} — recommended",
                 selected = pinned.isNullOrBlank(),
                 onClick = { onChange(settings.copy(ttsVoices = settings.ttsVoices - selectedLang)) },
             )
@@ -2196,30 +2216,25 @@ private fun VoiceAdvancedPanel(settings: PressSettings, onChange: (PressSettings
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "A pinned voice is used for stories in that language; other languages follow the voice type above. If the voice disappears from the device, Planetary Press falls back automatically.",
+            "Leave this on Android system default unless you want a specific voice. A pinned voice is only used for stories in that language and is stored by exact voice name; if it disappears from the device, Planetary Press falls back to the Android system default voice.",
             color = InkMuted, style = MaterialTheme.typography.bodySmall,
         )
 
-        Spacer(Modifier.height(12.dp))
-        Text("Pitch: ${"%.2f".format(pitch)}", color = Ink)
-        Slider(
-            value = pitch, onValueChange = { pitch = it },
-            onValueChangeFinished = { onChange(settings.copy(pitch = pitch)) },
-            valueRange = 0.8f..1.3f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
-        )
-        Text("Pause between sentences: $pause ms", color = Ink)
+        Spacer(Modifier.height(10.dp))
+        Text("Pause between sentences: $pause ms", color = Ink, style = MaterialTheme.typography.bodySmall)
         Slider(
             value = pause.toFloat(), onValueChange = { pause = it.toInt() },
             onValueChangeFinished = { onChange(settings.copy(sentencePauseMs = pause)) },
             valueRange = 0f..1200f, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent),
         )
+        Text("Keep at 0 ms to let the TTS engine use its own natural pauses.", color = InkMuted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 private fun genderLabel(gender: String?): String = when (gender) {
     "female" -> "Female"
     "male" -> "Male"
-    else -> "System"
+    else -> "Voice"
 }
 
 @Composable

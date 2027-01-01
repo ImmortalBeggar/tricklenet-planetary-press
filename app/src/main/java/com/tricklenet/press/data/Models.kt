@@ -118,12 +118,16 @@ data class PodcastHit(
 data class PressSettings(
     val dataMode: DataMode = DataMode.LEAN,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    // App speech rate / pitch are only used when ttsUseSystemPitchRate is false.
     val speechRate: Float = 1.0f,
     val pitch: Float = 1.0f,
-    val sentencePauseMs: Int = 350,
-    // TTS voice preference: "auto" | "female" | "male" across languages.
-    val ttsVoiceGender: String = "auto",
-    // Optional exact system TTS voice per language code (language -> Voice.name); empty = automatic.
+    // Extra silence inserted between sentences; 0 ms keeps the engine's natural pauses.
+    val sentencePauseMs: Int = 0,
+    // Follow Android's own Text-to-speech rate & pitch (recommended). When true the app never
+    // overrides the device's speech rate or pitch; the engine keeps the values from Android Settings.
+    val ttsUseSystemPitchRate: Boolean = true,
+    // Optional exact system TTS voice per language code (language -> Voice.name); empty = Android's
+    // system default voice for that language.
     val ttsVoices: Map<String, String> = emptyMap(),
     val autoAdvance: Boolean = true,
     val stopAfter: Int = 0, // 0 = never
@@ -187,28 +191,43 @@ fun JSONObject.toArticle(): Article = Article(
 fun PressSettings.toJson(): JSONObject = JSONObject().apply {
     put("dataMode", dataMode.name); put("themeMode", themeMode.name); put("speechRate", speechRate.toDouble())
     put("pitch", pitch.toDouble()); put("sentencePauseMs", sentencePauseMs); put("autoAdvance", autoAdvance)
-    put("ttsVoiceGender", ttsVoiceGender)
+    put("ttsUseSystemPitchRate", ttsUseSystemPitchRate)
     put("ttsVoices", JSONObject().apply { ttsVoices.forEach { (k, v) -> put(k, v) } })
     put("stopAfter", stopAfter); put("wifiOnlyRefresh", wifiOnlyRefresh)
     put("thumbnailMode", thumbnailMode.name)
     put("languages", JSONArray(languageCodes))
     put("playbackMode", playbackMode.name)
 }
-fun JSONObject.toSettings(): PressSettings = PressSettings(
-    dataMode = runCatching { DataMode.valueOf(optString("dataMode", "LEAN")) }.getOrDefault(DataMode.LEAN),
-    themeMode = runCatching { ThemeMode.valueOf(optString("themeMode", "DARK")) }.getOrDefault(ThemeMode.DARK),
-    speechRate = optDouble("speechRate", 1.0).toFloat().coerceIn(0.5f, 2.0f),
-    pitch = optDouble("pitch", 1.0).toFloat().coerceIn(0.5f, 1.5f),
-    sentencePauseMs = optInt("sentencePauseMs", 350).coerceIn(0, 2000),
-    ttsVoiceGender = optString("ttsVoiceGender", "auto").let { if (it == "female" || it == "male") it else "auto" },
-    ttsVoices = optJSONObject("ttsVoices")?.let { o ->
-        o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() }
-    } ?: emptyMap(),
-    autoAdvance = optBoolean("autoAdvance", true),
-    stopAfter = optInt("stopAfter", 0).coerceIn(0, 50),
-    wifiOnlyRefresh = optBoolean("wifiOnlyRefresh", false),
-    thumbnailMode = runCatching { ThumbnailMode.valueOf(optString("thumbnailMode", "WIFI_ONLY")) }.getOrDefault(ThumbnailMode.WIFI_ONLY),
-    languages = optJSONArray("languages")?.let { arr -> PressLanguages.normalizeList((0 until arr.length()).map { arr.optString(it) }) }
-        ?: PressLanguages.defaultShortlist,
-    playbackMode = runCatching { PlaybackMode.valueOf(optString("playbackMode", "SERIAL")) }.getOrDefault(PlaybackMode.SERIAL),
-)
+fun JSONObject.toSettings(): PressSettings {
+    val storedRate = optDouble("speechRate", 1.0).toFloat().coerceIn(0.5f, 2.0f)
+    val storedPitch = optDouble("pitch", 1.0).toFloat().coerceIn(0.5f, 1.5f)
+    // Older builds always stored speechRate/pitch but only used them if the user moved the sliders
+    // away from 1.0. Upgrade silently to Android system speech rate & pitch unless a custom value
+    // was actually chosen; once the new flag exists it is honoured as-is.
+    val useSystemRatePitch = if (has("ttsUseSystemPitchRate")) {
+        optBoolean("ttsUseSystemPitchRate", true)
+    } else {
+        kotlin.math.abs(storedRate - 1.0f) < 0.01f && kotlin.math.abs(storedPitch - 1.0f) < 0.01f
+    }
+    // Old builds inserted a 350 ms gap by default; treat that default as the new natural 0 ms.
+    val storedPause = optInt("sentencePauseMs", 0)
+    val pause = if (storedPause == 350 && !has("ttsUseSystemPitchRate")) 0 else storedPause
+    return PressSettings(
+        dataMode = runCatching { DataMode.valueOf(optString("dataMode", "LEAN")) }.getOrDefault(DataMode.LEAN),
+        themeMode = runCatching { ThemeMode.valueOf(optString("themeMode", "DARK")) }.getOrDefault(ThemeMode.DARK),
+        speechRate = storedRate,
+        pitch = storedPitch,
+        sentencePauseMs = pause.coerceIn(0, 2000),
+        ttsUseSystemPitchRate = useSystemRatePitch,
+        ttsVoices = optJSONObject("ttsVoices")?.let { o ->
+            o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() }
+        } ?: emptyMap(),
+        autoAdvance = optBoolean("autoAdvance", true),
+        stopAfter = optInt("stopAfter", 0).coerceIn(0, 50),
+        wifiOnlyRefresh = optBoolean("wifiOnlyRefresh", false),
+        thumbnailMode = runCatching { ThumbnailMode.valueOf(optString("thumbnailMode", "WIFI_ONLY")) }.getOrDefault(ThumbnailMode.WIFI_ONLY),
+        languages = optJSONArray("languages")?.let { arr -> PressLanguages.normalizeList((0 until arr.length()).map { arr.optString(it) }) }
+            ?: PressLanguages.defaultShortlist,
+        playbackMode = runCatching { PlaybackMode.valueOf(optString("playbackMode", "SERIAL")) }.getOrDefault(PlaybackMode.SERIAL),
+    )
+}

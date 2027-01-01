@@ -200,8 +200,13 @@ class PressPlaybackService : Service() {
                 }
                 // Apply a voice change immediately to the active TTS story (next utterance picks it up).
                 val active = nowPlaying.value.article
-                if (active != null && !nowPlaying.value.isPodcast && (prev.ttsVoiceGender != s.ttsVoiceGender || prev.ttsVoices != s.ttsVoices)) {
-                    tts?.setConfig(s.speechRate, s.pitch, s.sentencePauseMs, active.lang, s.ttsVoiceGender, s.ttsVoices)
+                if (active != null && !nowPlaying.value.isPodcast && (
+                        prev.ttsUseSystemPitchRate != s.ttsUseSystemPitchRate ||
+                            prev.ttsVoices != s.ttsVoices ||
+                            prev.speechRate != s.speechRate ||
+                            prev.pitch != s.pitch
+                        )) {
+                    tts?.setConfig(s.speechRate, s.pitch, s.sentencePauseMs, active.lang, s.ttsVoices, s.ttsUseSystemPitchRate)
                 }
             }
         }
@@ -330,7 +335,7 @@ class PressPlaybackService : Service() {
         val engine = tts ?: return
         engine.setConfig(
             settings.speechRate, settings.pitch, settings.sentencePauseMs, article.lang,
-            settings.ttsVoiceGender, settings.ttsVoices,
+            settings.ttsVoices, settings.ttsUseSystemPitchRate,
         )
         engine.speakArticle(
             articleId = article.id,

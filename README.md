@@ -4,6 +4,12 @@
 
 Sister app to [Tricklenet Planetary Radio](https://github.com/ImmortalBeggar/tricklenet-planetary-radio), [Tricklenet Planetary TV](https://github.com/ImmortalBeggar/tricklenet-world-tv), and [TARDIS 4.0.6](https://github.com/ImmortalBeggar/tardis).
 
+**v1.5.4 — Natural Android system voice, no more surprise voice changes:**
+
+- **Android system voice by default** — Planetary Press no longer picks its own "best" voice in Auto mode and no longer overrides speech rate or pitch. It sets only the story's language on the system TTS engine and lets Android choose the default voice for that language, so playback matches what you configured in **Android Settings → Accessibility → Text-to-speech output**. This fixes the voice/gender changing by itself between stories, languages or engine updates.
+- **Stable, opt-in voice pinning** — the Advanced voice panel now leads with **Android system voice (recommended)** and a shortcut to Android's Text-to-speech settings. Pinning an exact device voice for a shortlisted language is still available per language, stored by exact voice name, and falls back to the system default if that voice disappears. The old "Auto / Female / Male" override was removed because it caused unexpected gender switching.
+- **System speed & pitch** — a **Use Android's speech rate & pitch** toggle (on by default) replaces the always-on app sliders; app-level speed and pitch appear only when you switch it off. Inter-sentence pause defaults to 0 ms so the engine keeps its natural pauses, and old 350 ms defaults are migrated automatically. The Doctor log records the actual voice, locale, network/offline status and whether prompts came from the system or a pinned override.
+
 **v1.5.3 — Update checks, broadcast banner, GitHub star request:**
 
 - **Update available system (parity with Planetary Radio)** — Planetary Press checks GitHub Releases quietly on launch and shows an **Update vX.Y.Z available** dialog when a newer release exists, with release notes, **Later**, and **Download & Install**. The signed release APK is downloaded to your public Downloads folder and Android's own package installer is opened; nothing installs silently. A manual **Check for updates** button lives in Settings → Updates, which also shows the installed version and build number and explains upgrade vs debug/release signing rules.
@@ -56,7 +62,7 @@ Planetary Press is a lean-back text streamer: pick a station (a feed or a topic)
 
 - **Text radio playback** — reads RSS/Atom articles aloud with Android system TTS (offline when a voice pack is installed), with sentence-by-sentence progress, auto-advance, and audio-player controls: draggable scrubber, Back/Forward by sentence (1–3 sentences), rewind on Previous when more than 3 s in.
 - **Podcasts in the same queue** — audio enclosures play via Media3 ExoPlayer with pause/next/previous/stop controls, 10-second rewind/forward stepping, and a draggable seek bar; plus a dedicated Podcasts shelf (60 bundled world shows across 29 languages), world-wide podcast search and RSS add, offline episode downloads and Play latest.
-- **World languages** — 52-language registry, selectable shortlist in Settings, language chips on Stations/Podcasts, and automatic TTS voice/locale per story language with safe fallback.
+- **World languages** — 52-language registry, selectable shortlist in Settings, language chips on Stations/Podcasts, and automatic TTS language per story with the Android system default voice and safe fallback.
 - **Low-network first** — conditional HTTP fetches (`ETag` / `If-Modified-Since` → 304), small timeouts, per-feed backoff, stale-while-revalidate (cached stories show instantly), Nano data mode (small sync).
 - **Offline story thumbnails** — optional small (max 320 px) cached images per story and in the reader masthead; Off / Wi-Fi only (default) / Always, 30 MB LRU cache, saved stories always protected.
 - **Doctor / Debug tab** — diagnostics, feed/network/TTS/cache info, feed probe, voice test, feed health with recently-resolved tracking, error-filterable recent logs, copy/share report, clear logs.

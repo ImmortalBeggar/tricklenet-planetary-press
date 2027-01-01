@@ -38,6 +38,7 @@ data class TtsState(
 )
 
 class TextSpeech(context: Context) : UtteranceProgressListener() {
+    private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
     private val _state = MutableStateFlow(TtsState())
     val state: StateFlow<TtsState> = _state
@@ -48,9 +49,12 @@ class TextSpeech(context: Context) : UtteranceProgressListener() {
     private var onError: ((String) -> Unit)? = null
     private var rate: Float = 1.0f
     private var pitch: Float = 1.0f
-    private var pauseMs: Int = 350
-    private var voiceGender: String = "auto"
+    private var pauseMs: Int = 0
     private var voiceByLang: Map<String, String> = emptyMap()
+    // When true the app never calls setSpeechRate / setPitch, so Android's own Text-to-speech
+    // output rate and pitch apply. When false the user opted into app-level sliders.
+    private var useSystemRatePitch: Boolean = true
+    private var engineHasCustomRatePitch: Boolean = false
     private var pendingSpeak: (() -> Unit)? = null
     private var suppressingErrors = false
     private val handler = Handler(Looper.getMainLooper())
@@ -58,36 +62,67 @@ class TextSpeech(context: Context) : UtteranceProgressListener() {
     private var utteranceStarted = false
     private var currentLang: String = "en"
 
-    init {
-        tts = TextToSpeech(context.applicationContext) { status ->
+    init { createEngine() }
+
+    private fun createEngine() {
+        val old = tts
+        tts = null
+        runCatching { old?.stop(); old?.shutdown() }
+        _state.value = _state.value.copy(ready = false)
+        var created: TextToSpeech? = null
+        val engine = TextToSpeech(appContext) { status ->
             val ok = status == TextToSpeech.SUCCESS
-            if (ok) {
-                tts?.setOnUtteranceProgressListener(this)
+            // Ignore callbacks from a superseded engine instance.
+            val ready = created
+            if (ready != null && tts !== ready) return@TextToSpeech
+            if (ok && ready != null) {
+                engineHasCustomRatePitch = false
+                ready.setOnUtteranceProgressListener(this)
+                applySpeechRatePitch(ready)
                 applyLanguage(currentLang)
-                tts?.setSpeechRate(rate)
-                tts?.setPitch(pitch)
             }
             _state.value = _state.value.copy(ready = ok, error = if (ok) null else "Text-to-speech not available on this device")
             if (ok) com.tricklenet.press.data.PressLog.i("tts", "TTS engine ready")
             else com.tricklenet.press.data.PressLog.e("tts", "TTS init failed (status=$status)")
             pendingSpeak?.let { if (ok) it(); pendingSpeak = null }
         }
+        created = engine
+        tts = engine
+    }
+
+    private fun applySpeechRatePitch(engine: TextToSpeech) {
+        if (useSystemRatePitch) return
+        runCatching { engine.setSpeechRate(rate); engine.setPitch(pitch) }
+        engineHasCustomRatePitch = true
     }
 
     fun setConfig(
         rate: Float, pitch: Float, pauseMs: Int, lang: String = currentLang,
-        voiceGender: String = this.voiceGender, voiceByLang: Map<String, String> = this.voiceByLang,
+        voiceByLang: Map<String, String> = this.voiceByLang,
+        useSystemRatePitch: Boolean = this.useSystemRatePitch,
     ) {
         this.rate = rate; this.pitch = pitch; this.pauseMs = pauseMs
-        this.voiceGender = voiceGender
         this.voiceByLang = voiceByLang
+        this.useSystemRatePitch = useSystemRatePitch
         this.currentLang = lang.ifBlank { "en" }
-        tts?.setSpeechRate(rate); tts?.setPitch(pitch)
-        applyLanguage(this.currentLang)
+        val engine = tts
+        if (engine != null && _state.value.ready) {
+            if (useSystemRatePitch && engineHasCustomRatePitch && _state.value.speaking) {
+                com.tricklenet.press.data.PressLog.i("tts", "Android system speed & pitch will apply from the next story")
+            }
+            applySpeechRatePitch(engine)
+            applyLanguage(this.currentLang)
+        }
     }
 
     private fun targetLocale(lang: String): Locale = com.tricklenet.press.data.PressLanguages.locale(lang)
 
+    /**
+     * Sets the story language and applies an explicit, user-pinned voice for that language when one
+     * exists. With no pinned voice the app deliberately does NOT call setVoice(): Android's
+     * setLanguage() selects the engine's own default voice for the locale, which is the natural
+     * voice the listener picked in Android Settings → Accessibility → Text-to-speech output.
+     */
     private fun applyLanguage(lang: String) {
         val engine = tts ?: return
         val wanted = targetLocale(lang)
@@ -98,7 +133,7 @@ class TextSpeech(context: Context) : UtteranceProgressListener() {
             runCatching { engine.language = Locale.getDefault() }
             Locale.getDefault().language
         } else {
-            com.tricklenet.press.data.PressLog.i("tts", "Language set to ${wanted.toLanguageTag()}")
+            com.tricklenet.press.data.PressLog.i("tts", "Language set to ${wanted.toLanguageTag()} (Android system default voice unless pinned)")
             wanted.language
         }
         runCatching {
@@ -108,44 +143,30 @@ class TextSpeech(context: Context) : UtteranceProgressListener() {
             val exact = if (!exactName.isNullOrBlank()) {
                 voices.firstOrNull { it.name == exactName && it.locale.language.equals(activeLanguage, true) }
             } else null
-            val match = exact ?: pickVoice(voices, activeLanguage)
-            if (match != null) {
-                engine.voice = match
-                val g = voiceGenderOf(match) ?: "unspecified"
+            if (exact != null) {
+                val ok = engine.setVoice(exact)
                 com.tricklenet.press.data.PressLog.i(
                     "tts",
-                    "Voice selected · ${match.name} (${match.locale.toLanguageTag()}, $g, ${if (match.isNetworkConnectionRequired) "network" else "offline"})" +
-                        if (exact != null) " · user-selected" else if (voiceGender != "auto") " · preference=$voiceGender" else "",
+                    "Voice selected · ${exact.name} (${exact.locale.toLanguageTag()}, ${if (exact.isNetworkConnectionRequired) "network" else "offline"}) · user-pinned override" +
+                        if (ok != TextToSpeech.SUCCESS) " · setVoice returned $ok" else "",
                 )
+            } else if (!exactName.isNullOrBlank()) {
+                com.tricklenet.press.data.PressLog.i("tts", "Pinned voice $exactName not available for $activeLanguage; using Android system default voice")
+                logSystemVoice(engine)
+            } else {
+                logSystemVoice(engine)
             }
         }
     }
 
-    /**
-     * Ranks candidate voices for a language. Offline voices always win over network voices (this is a
-     * low-network app); within that tier the user's Male/Female preference is honoured, then quality.
-     */
-    private fun pickVoice(voices: List<Voice>, language: String): Voice? {
-        val candidates = voices
-            .filter { it.locale.language.equals(language, true) }
-            .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency })
-        if (candidates.isEmpty()) return null
-        val pref = voiceGender.lowercase(Locale.US)
-        if (pref != "male" && pref != "female") return candidates.firstOrNull { !it.isNetworkConnectionRequired } ?: candidates.first()
-        val local = candidates.filter { !it.isNetworkConnectionRequired }
-        val preferredLocal = local.filter { voiceGenderOf(it) == pref }
-        val preferredAny = candidates.filter { voiceGenderOf(it) == pref }
-        return (preferredLocal + local + preferredAny + candidates).firstOrNull()
-    }
-
-    /** Detects gender from Voice features (e.g. "gender=female") or the voice name. */
-    private fun voiceGenderOf(v: Voice): String? {
-        val features = runCatching { v.features }.getOrNull().orEmpty().joinToString(" ").lowercase(Locale.US)
-        val hay = "$features ${v.name.lowercase(Locale.US)}"
-        return when {
-            Regex("gender=female|female|\\bwoman\\b").containsMatchIn(hay) -> "female"
-            Regex("gender=male|\\bmale\\b|\\bman\\b").containsMatchIn(hay) -> "male"
-            else -> null
+    private fun logSystemVoice(engine: TextToSpeech) {
+        runCatching {
+            val v = engine.voice ?: return@runCatching
+            val rateLabel = if (useSystemRatePitch) "system rate & pitch" else "app rate & pitch"
+            com.tricklenet.press.data.PressLog.i(
+                "tts",
+                "Using Android system voice · ${v.name} (${v.locale.toLanguageTag()}, ${if (v.isNetworkConnectionRequired) "network" else "offline"}, quality ${v.quality}, $rateLabel)",
+            )
         }
     }
 
@@ -162,7 +183,14 @@ class TextSpeech(context: Context) : UtteranceProgressListener() {
         onSentenceStart = onStart; onDone = onComplete; onError = onErr
         val start = startSentence.coerceIn(0, max(0, sentences.lastIndex))
         val action = { speakFrom(articleId, start) }
-        if (_state.value.ready) action() else pendingSpeak = action
+        if (_state.value.ready) {
+            if (useSystemRatePitch && engineHasCustomRatePitch) {
+                // Switching back from app-level rate/pitch to Android system settings requires a fresh
+                // engine binding because TextToSpeech has no API to restore the system defaults.
+                pendingSpeak = action
+                createEngine()
+            } else action()
+        } else pendingSpeak = action
     }
 
     private fun speakFrom(articleId: String, index: Int) {
@@ -358,12 +386,12 @@ object TtsVoiceCatalog {
         }
     }
 
+    /** Only trusts gender when the TTS engine declares it as a voice feature — never guesses from names. */
     private fun genderOf(v: Voice): String? {
-        val features = runCatching { v.features }.getOrNull().orEmpty().joinToString(" ").lowercase(Locale.US)
-        val hay = "$features ${v.name.lowercase(Locale.US)}"
+        val features = runCatching { v.features }.getOrNull().orEmpty()
         return when {
-            Regex("gender=female|female|\\bwoman\\b").containsMatchIn(hay) -> "female"
-            Regex("gender=male|\\bmale\\b|\\bman\\b").containsMatchIn(hay) -> "male"
+            features.any { it.equals("gender=female", ignoreCase = true) } -> "female"
+            features.any { it.equals("gender=male", ignoreCase = true) } -> "male"
             else -> null
         }
     }
